@@ -46,9 +46,18 @@ describe('devis', () => {
     expect(d.marge / d.debourse).toBeCloseTo(0.25, 2)
   })
   it('reste égal à la valeur de référence du projet d’exemple', () => {
-    // Valeur de la version 1.0. Si elle change, vérifier que c'est voulu (nouveaux prix, nouvelle règle de métré).
+    // Valeur de la version 1.2 (terrain en pente). Si elle change, vérifier que c'est voulu (nouveaux prix, nouvelle règle de métré).
     const p = projetExemple()
-    expect(calculerDevis(p, varianteA(p), vegetaux, prix).ht).toBeCloseTo(35326.91, 2)
+    expect(calculerDevis(p, varianteA(p), vegetaux, prix).ht).toBeCloseTo(35135.02, 2)
+  })
+  it('retrouve sur terrain plat la valeur des versions 1.0 et 1.1', () => {
+    // Même projet, terrain remis à plat et modelages à leurs cotes d'origine : le calcul des cubatures n'a pas changé.
+    const p = projetExemple()
+    const v = varianteA(p)
+    v.terrain = v.terrain.map(({ x, y }) => ({ x, y }))
+    v.pointsCotes = []
+    v.objets = v.objets.map((o): Objet => (o.ref === 'plateforme' ? { ...o, altitude: 0.4 } : o.ref === 'talus' ? { ...o, altitude: 0.4, altitudeFin: 0 } : o))
+    expect(calculerDevis(p, v, vegetaux, prix).ht).toBeCloseTo(35326.91, 2)
   })
   it('suit les modifications du plan', () => {
     const p = projetExemple()

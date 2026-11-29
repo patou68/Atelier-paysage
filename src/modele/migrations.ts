@@ -1,11 +1,12 @@
-import type { Client, Entreprise, Objet, Palette, Prix, Projet, Variante, Vegetal } from './types'
+import type { Client, Entreprise, Objet, Palette, PointCote, Prix, Projet, Sommet, Variante, Vegetal } from './types'
 
 /**
  * Version du format des données enregistrées.
- * 0 : version 1.0 (localStorage, sans numéro) ; 2 : version 1.1 (IndexedDB, captures rangées dans chaque projet).
+ * 0 : version 1.0 (localStorage, sans numéro) ; 2 : version 1.1 (IndexedDB, captures rangées dans chaque projet) ;
+ * 3 : version 1.2 (altitudes des sommets du terrain, points cotés, équidistance des courbes).
  * Toute évolution du modèle incrémente ce numéro et ajoute une étape dans `migrerEtat` et `migrerProjet`.
  */
-export const VERSION_DONNEES = 2
+export const VERSION_DONNEES = 3
 
 const FORMAT_PROJET = 'atelier-paysage/projet'
 const FORMAT_SAUVEGARDE = 'atelier-paysage/sauvegarde'
@@ -50,11 +51,15 @@ function migrerObjet(o: unknown): Objet | null {
 
 function migrerVariante(v: unknown, i: number): Variante {
   const x = estObjet(v) ? v : {}
-  const terrain = Array.isArray(x.terrain) && x.terrain.length >= 3 ? (x.terrain as Variante['terrain']) : [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 15 }, { x: 0, y: 15 }]
+  const sommets = Array.isArray(x.terrain) ? x.terrain.filter((p): p is Sommet => estObjet(p) && typeof p.x === 'number' && typeof p.y === 'number') : []
+  const terrain: Sommet[] = sommets.length >= 3 ? sommets.map((p) => (typeof p.z === 'number' && Number.isFinite(p.z) ? { x: p.x, y: p.y, z: p.z } : { x: p.x, y: p.y })) : [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 15 }, { x: 0, y: 15 }]
+  const pointsCotes: PointCote[] = (Array.isArray(x.pointsCotes) ? x.pointsCotes : []).filter((p): p is PointCote => estObjet(p) && [p.x, p.y, p.z].every((n) => typeof n === 'number' && Number.isFinite(n))).map((p) => ({ id: texte(p.id) || id(), x: p.x, y: p.y, z: p.z }))
   return {
     id: texte(x.id) || id(),
     nom: texte(x.nom, `Option ${String.fromCharCode(65 + i)}`),
     terrain,
+    pointsCotes,
+    ...(typeof x.equidistance === 'number' && x.equidistance > 0 ? { equidistance: x.equidistance } : {}),
     objets: (Array.isArray(x.objets) ? x.objets : []).map(migrerObjet).filter((o): o is Objet => o !== null),
     fond: estObjet(x.fond) && typeof x.fond.dataUrl === 'string' ? (x.fond as unknown as Variante['fond']) : undefined,
     nord: nombre(x.nord, 0),

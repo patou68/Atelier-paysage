@@ -4,7 +4,8 @@ import type { Entreprise, Objet, Prix, Projet, Variante, Vec2, Vegetal } from '.
 import { LOTS, MOIS, ZONES } from '../modele/types'
 import { ouvrage } from '../donnees/catalogue'
 import { nomLatin } from '../donnees/vegetaux'
-import { boite, coins, emprise, longueur, rad } from '../calculs/geometrie'
+import { boite, coins, cote, emprise, longueur, rad } from '../calculs/geometrie'
+import { courbesDeNiveau, equidistanceAuto, relief } from '../calculs/relief'
 import { calculerDevis, calculerMetre } from '../calculs/metre'
 import { calendrier } from '../calculs/calendrier'
 import { controler } from '../calculs/controles'
@@ -73,6 +74,18 @@ function dessinerPlan(doc: jsPDF, c: Contexte, titre: string, echelleVoulue: num
   poly(v.terrain, 'FD')
   tirets(false)
 
+  // Courbes de niveau, sous les ouvrages et les plantations
+  const rel = relief(v)
+  const pasCourbes = v.equidistance || equidistanceAuto(rel)
+  const courbes = courbesDeNiveau(rel, pasCourbes, v.terrain)
+  for (const c of courbes) {
+    doc.setDrawColor(150, 110, 75).setLineWidth(c.maitresse ? 0.22 : 0.12)
+    for (const [x1, y1, x2, y2] of c.segments) doc.line(...T({ x: x1, y: y1 }), ...T({ x: x2, y: y2 }))
+    const [x1, y1, x2, y2] = c.segments[Math.floor(c.segments.length / 2)]
+    const [lx, ly] = T({ x: (x1 + x2) / 2, y: (y1 + y2) / 2 })
+    doc.setFont('helvetica', 'normal').setFontSize(5).setTextColor(122, 82, 48).text(nb(c.z, 2), lx, ly - 0.4, { align: 'center' })
+  }
+
   const objets = [...v.objets].sort((a, z) => ORDRE.indexOf(calqueDe(a)) - ORDRE.indexOf(calqueDe(z)) || (a.forme === 'rect' ? 0 : 1) - (z.forme === 'rect' ? 0 : 1))
   const legende = new Map<string, { nom: string; couleur: string; forme: Objet['forme'] }>()
   for (const o of objets) {
@@ -131,6 +144,13 @@ function dessinerPlan(doc: jsPDF, c: Contexte, titre: string, echelleVoulue: num
     }
     tirets(false)
   }
+  // Altitudes des sommets et points cotés
+  if (!rel.plat || v.pointsCotes.length) {
+    doc.setFont('helvetica', 'bold').setFontSize(5.5).setTextColor(122, 82, 48).setDrawColor(122, 82, 48).setLineWidth(0.2)
+    for (const p of v.terrain) { const [x, y] = T(p); doc.text(t(cote(p.z ?? 0)), x + 1, y + 2.2) }
+    for (const p of v.pointsCotes) { const [x, y] = T(p); doc.line(x - 0.8, y - 0.8, x + 0.8, y + 0.8); doc.line(x - 0.8, y + 0.8, x + 0.8, y - 0.8); doc.text(t(cote(p.z)), x + 1.1, y - 0.8) }
+    doc.setFont('helvetica', 'normal')
+  }
   // Cotes des côtés du terrain
   doc.setFont('helvetica', 'normal').setFontSize(6).setTextColor(27, 79, 114)
   const ct = boite(v.terrain)
@@ -175,6 +195,7 @@ function dessinerPlan(doc: jsPDF, c: Contexte, titre: string, echelleVoulue: num
     { nom: 'Existant conservé', dessin: (x, y) => { doc.setFillColor(217, 214, 207).setDrawColor(130).setLineWidth(0.15).rect(x, y - 1.3, 5, 2.4, 'FD') } },
     { nom: 'À supprimer', dessin: (x, y) => { doc.setDrawColor(192, 57, 43).setLineWidth(0.2); tirets(true); doc.rect(x, y - 1.3, 5, 2.4, 'S'); tirets(false) } },
     { nom: 'Végétal (emprise à maturité)', dessin: (x, y) => { doc.setFillColor(140, 190, 120).setDrawColor(47, 107, 58).setLineWidth(0.15).circle(x + 2.5, y, 1.4, 'FD') } },
+    ...(courbes.length ? [{ nom: t(`Courbe de niveau (tous les ${nb(pasCourbes, 2)} m)`), dessin: (x: number, y: number) => { doc.setDrawColor(150, 110, 75).setLineWidth(0.15).line(x, y, x + 5, y) } }] : []),
     ...(plantation ? [] : [...legende.values()].map((e) => ({ nom: e.nom, dessin: (x: number, y: number) => {
       doc.setFillColor(...rvb(e.couleur)).setDrawColor(...rvb(e.couleur))
       if (e.forme === 'rect') doc.setDrawColor(45, 58, 51).setLineWidth(0.12).rect(x, y - 1.3, 5, 2.4, 'FD')

@@ -3,15 +3,16 @@ import { Circle, Group, Image as KImage, Layer, Line, Shape, Stage, Text, Transf
 import type Konva from 'konva'
 import type { Objet, Variante, Vec2 } from '../modele/types'
 import { useMagasin, useVariante, type Outil } from '../modele/magasin'
-import { aire, arrondi, boite, dist, emprise, fmt, longueur, uid } from '../calculs/geometrie'
+import { aire, arrondi, boite, cote, dansPolygone, dist, emprise, fmt, longueur, uid } from '../calculs/geometrie'
 import { ouvrage } from '../donnees/catalogue'
+import { courbesDeNiveau, equidistanceAuto, relief } from '../calculs/relief'
 import { calqueDe, ObjetPlan, ORDRE } from './ObjetPlan'
 
 const PX_PAR_M = 96 / 0.0254 // pixels écran par mètre réel, à 96 ppp
 
 const OUTILS: { id: Outil; nom: string; touche: string; aide: string }[] = [
   { id: 'selection', nom: 'Sélection', touche: 'V', aide: 'Cliquez un objet pour le sélectionner, glissez pour le déplacer. Glissez le fond pour déplacer la vue.' },
-  { id: 'terrain', nom: 'Terrain', touche: 'T', aide: 'Glissez les sommets. Cliquez un « + » pour ajouter un sommet, double-cliquez un sommet pour le retirer.' },
+  { id: 'terrain', nom: 'Terrain', touche: 'T', aide: 'Glissez les sommets ; « + » ajoute un sommet. Cliquez dans le terrain pour poser un point coté. Double-cliquez un sommet ou un point coté pour le retirer. Altitudes dans le panneau de droite.' },
   { id: 'mesure', nom: 'Mesure', touche: 'M', aide: 'Cliquez des points : distance cumulée, puis surface à partir de trois points. Échap pour effacer.' },
   { id: 'cote', nom: 'Cote', touche: 'C', aide: 'Cliquez deux points pour poser une cotation.' },
 ]
@@ -127,6 +128,14 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
       return setBrouillon([p])
     }
     if (s.outil === 'calibrer') { if (brouillon.length < 2) setBrouillon([...brouillon, monde()]); return }
+    if (s.outil === 'terrain') {
+      // Point coté : altitude proposée par interpolation, à corriger ensuite dans le panneau.
+      if (!dansPolygone(p, v.terrain)) return
+      const z = Math.round(relief(v).altitude(p) * 100) / 100
+      s.majVariante((x) => ({ ...x, pointsCotes: [...x.pointsCotes, { id: uid(), x: p.x, y: p.y, z }] }))
+      s.dire(`Point coté ajouté à ${cote(z)} m : saisissez son altitude dans le panneau Terrain.`)
+      return
+    }
     if (s.outil === 'selection') s.set({ selection: [] })
   }
 
@@ -208,6 +217,13 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
   const barre = [0.5, 1, 2, 5, 10, 20, 50].find((m) => m * cam.zoom >= 70) ?? 50
   const mesureL = longueur(brouillon.concat(curseur && brouillon.length ? [curseur] : []))
   const editTerrain = !lectureSeule && s.outil === 'terrain' && !s.placement
+  const rel = relief(v)
+  const pasCourbes = v.equidistance || equidistanceAuto(rel)
+  const courbes = useMemo(() => courbesDeNiveau(rel, pasCourbes, v.terrain), [rel, pasCourbes, v.terrain])
+  const terrainVisible = !s.calquesMasques.includes('terrain')
+  const montrerCotes = editTerrain || (!rel.plat && !s.calquesMasques.includes('cotations'))
+  const zCurseur = curseur && !rel.plat ? rel.altitude(curseur) : null
+  const denivele = s.outil === 'mesure' && brouillon.length && !rel.plat ? rel.altitude(curseur && brouillon.length ? curseur : brouillon[brouillon.length - 1]) - rel.altitude(brouillon[0]) : null
   const cotesVisibles = !s.calquesMasques.includes('cotations')
   const centreTerrain = boite(v.terrain)
   const aide = s.placement ? (tracerLigne ? 'Cliquez pour poser les sommets, double-cliquez ou appuyez sur Entrée pour terminer.' : 'Cliquez sur le plan pour poser l’élément. Échap pour annuler.') : s.outil === 'calibrer' ? 'Cliquez deux points de l’image dont vous connaissez la distance réelle.' : OUTILS.find((o) => o.id === s.outil)?.aide
@@ -233,6 +249,24 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
               }} />
             {fond && v.fond && <KImage name="fond" image={fond} x={v.fond.x} y={v.fond.y} width={v.fond.largeurM} height={v.fond.largeurM * v.fond.ratio} opacity={v.fond.opacite} />}
             {!s.calquesMasques.includes('terrain') && <Line name="fond" points={v.terrain.flatMap((p) => [p.x, p.y])} closed fill={v.fond ? 'rgba(232,240,222,0.25)' : '#eef3e6'} stroke="#2f3a33" strokeWidth={2 * u} dash={[14 * u, 4 * u, 3 * u, 4 * u]} />}
+            {terrainVisible && courbes.length > 0 && (
+              <Shape listening={false} sceneFunc={(ctx) => {
+                // Courbes de niveau : maîtresses (tous les 5 intervalles) plus épaisses.
+                for (const c of courbes) {
+                  ctx.beginPath()
+                  for (const [x1, y1, x2, y2] of c.segments) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2) }
+                  ctx.setAttr('strokeStyle', c.maitresse ? 'rgba(122,82,48,0.75)' : 'rgba(122,82,48,0.45)')
+                  ctx.setAttr('lineWidth', (c.maitresse ? 1.6 : 0.9) * u)
+                  ctx.stroke()
+                }
+              }} />
+            )}
+            {terrainVisible && courbes.map((c) => {
+              const [x1, y1, x2, y2] = c.segments[Math.floor(c.segments.length / 2)]
+              let ang = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI
+              if (ang > 90 || ang <= -90) ang += 180
+              return <Text key={c.z} text={c.z.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} x={(x1 + x2) / 2} y={(y1 + y2) / 2} rotation={ang} offsetX={14 * u} offsetY={5 * u} width={28 * u} align="center" fontSize={9.5 * u} fill="#7a5230" listening={false} fontFamily="Inter, system-ui, sans-serif" />
+            })}
             {objets.map((o) => (
               <ObjetPlan key={o.id} o={o} u={u} veg={o.genre === 'vegetal' ? s.vegetaux.find((x) => x.id === o.ref) : undefined} selectionne={!lectureSeule && s.selection.includes(o.id)}
                 actif={modeSelection && !s.calquesVerrouilles.includes(calqueDe(o))} aimant={aimant} surSelection={surSelection} surDebut={s.jalon} surDeplace={surDeplace}
@@ -254,8 +288,8 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
               const b = v.terrain[(i + 1) % v.terrain.length]
               return <Group key={`m${i}`} x={(a.x + b.x) / 2} y={(a.y + b.y) / 2}
                 onMouseDown={(e) => { e.cancelBubble = true }} onTouchStart={(e) => { e.cancelBubble = true }}
-                onClick={() => s.majVariante((x) => ({ ...x, terrain: [...x.terrain.slice(0, i + 1), { x: aimant((a.x + b.x) / 2), y: aimant((a.y + b.y) / 2) }, ...x.terrain.slice(i + 1)] }))}
-                onTap={() => s.majVariante((x) => ({ ...x, terrain: [...x.terrain.slice(0, i + 1), { x: aimant((a.x + b.x) / 2), y: aimant((a.y + b.y) / 2) }, ...x.terrain.slice(i + 1)] }))}>
+                onClick={() => s.majVariante((x) => ({ ...x, terrain: [...x.terrain.slice(0, i + 1), { x: aimant((a.x + b.x) / 2), y: aimant((a.y + b.y) / 2), z: Math.round((((a.z ?? 0) + (b.z ?? 0)) / 2) * 100) / 100 }, ...x.terrain.slice(i + 1)] }))}
+                onTap={() => s.majVariante((x) => ({ ...x, terrain: [...x.terrain.slice(0, i + 1), { x: aimant((a.x + b.x) / 2), y: aimant((a.y + b.y) / 2), z: Math.round((((a.z ?? 0) + (b.z ?? 0)) / 2) * 100) / 100 }, ...x.terrain.slice(i + 1)] }))}>
                 <Circle radius={7 * u} fill="#ffffff" stroke="#1f7a5a" strokeWidth={1 * u} opacity={0.9} />
                 <Text text="+" fontSize={12 * u} x={-3.6 * u} y={-6.4 * u} fill="#1f7a5a" listening={false} />
               </Group>
@@ -264,9 +298,25 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
               <Circle key={`s${i}`} x={p.x} y={p.y} radius={7 * u} fill="#1f7a5a" stroke="#ffffff" strokeWidth={2 * u} draggable
                 onMouseDown={(e) => { e.cancelBubble = true }} onTouchStart={(e) => { e.cancelBubble = true }}
                 onDragStart={() => s.jalon()}
-                onDragMove={(e) => { const x = aimant(e.target.x()), y = aimant(e.target.y()); e.target.position({ x, y }); s.majVariante((k) => ({ ...k, terrain: k.terrain.map((q, j) => (j === i ? { x, y } : q)) }), false) }}
+                onDragMove={(e) => { const x = aimant(e.target.x()), y = aimant(e.target.y()); e.target.position({ x, y }); s.majVariante((k) => ({ ...k, terrain: k.terrain.map((q, j) => (j === i ? { ...q, x, y } : q)) }), false) }}
                 onDblClick={() => v.terrain.length > 3 && s.majVariante((k) => ({ ...k, terrain: k.terrain.filter((_, j) => j !== i) }))}
                 onDblTap={() => v.terrain.length > 3 && s.majVariante((k) => ({ ...k, terrain: k.terrain.filter((_, j) => j !== i) }))} />
+            ))}
+            {terrainVisible && v.pointsCotes.map((pc) => (
+              <Group key={pc.id} x={pc.x} y={pc.y} draggable={editTerrain} listening={editTerrain}
+                onMouseDown={(e) => { e.cancelBubble = true }} onTouchStart={(e) => { e.cancelBubble = true }}
+                onDragStart={() => s.jalon()}
+                onDragMove={(e) => { const x = aimant(e.target.x()), y = aimant(e.target.y()); e.target.position({ x, y }); s.majVariante((k) => ({ ...k, pointsCotes: k.pointsCotes.map((q) => (q.id === pc.id ? { ...q, x, y } : q)) }), false) }}
+                onDblClick={() => s.majVariante((k) => ({ ...k, pointsCotes: k.pointsCotes.filter((q) => q.id !== pc.id) }))}
+                onDblTap={() => s.majVariante((k) => ({ ...k, pointsCotes: k.pointsCotes.filter((q) => q.id !== pc.id) }))}>
+                <Circle radius={(editTerrain ? 8 : 5) * u} fill={editTerrain ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0)'} stroke={editTerrain ? '#7a5230' : undefined} strokeWidth={1 * u} />
+                <Line points={[-4 * u, -4 * u, 4 * u, 4 * u]} stroke="#7a5230" strokeWidth={1.4 * u} listening={false} />
+                <Line points={[-4 * u, 4 * u, 4 * u, -4 * u]} stroke="#7a5230" strokeWidth={1.4 * u} listening={false} />
+                <Text text={cote(pc.z)} x={6 * u} y={-13 * u} fontSize={10.5 * u} fontStyle="bold" fill="#7a5230" stroke="#fbfcf9" strokeWidth={2.5 * u} fillAfterStrokeEnabled listening={false} fontFamily="Inter, system-ui, sans-serif" />
+              </Group>
+            ))}
+            {terrainVisible && montrerCotes && v.terrain.map((p, i) => (
+              <Text key={`z${i}`} text={cote(p.z ?? 0)} x={p.x + 8 * u} y={p.y + 6 * u} fontSize={10.5 * u} fontStyle="bold" fill="#7a5230" stroke="#fbfcf9" strokeWidth={2.5 * u} fillAfterStrokeEnabled listening={false} fontFamily="Inter, system-ui, sans-serif" />
             ))}
             {brouillon.length > 0 && (
               <Group listening={false}>
@@ -300,7 +350,8 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
         {s.placement && <button onClick={() => { s.set({ placement: null }); setBrouillon([]) }}>Annuler</button>}
       </div>}
       {s.outil === 'mesure' && brouillon.length > 0 && !lectureSeule && (
-        <div className="plan-mesure">Distance : <strong>{fmt(mesureL)} m</strong>{brouillon.length >= 3 && <> · Surface : <strong>{fmt(aire(brouillon))} m²</strong></>}</div>
+        <div className="plan-mesure">Distance : <strong>{fmt(mesureL)} m</strong>{brouillon.length >= 3 && <> · Surface : <strong>{fmt(aire(brouillon))} m²</strong></>}
+          {denivele !== null && Math.abs(denivele) >= 0.005 && <> · Dénivelé : <strong>{cote(denivele)} m</strong>{mesureL > 0 && brouillon.length <= 2 && <> (pente {fmt((Math.abs(denivele) / mesureL) * 100, 1)} %)</>}</>}</div>
       )}
       {s.outil === 'calibrer' && brouillon.length === 2 && (
         <form className="plan-mesure" onSubmit={(e) => { e.preventDefault(); validerCalibrage() }}>
@@ -317,7 +368,7 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
       </div>
       <div className="plan-pied">
         <div className="plan-barre"><span style={{ width: barre * cam.zoom }} />{barre >= 1 ? `${barre} m` : `${barre * 100} cm`}</div>
-        {curseur && !lectureSeule && <span className="plan-coord">x {fmt(curseur.x)} · y {fmt(curseur.y)}</span>}
+        {curseur && !lectureSeule && <span className="plan-coord">x {fmt(curseur.x)} · y {fmt(curseur.y)}{zCurseur !== null && <> · z {cote(zCurseur)}</>}</span>}
         <span className="plan-echelle">1/{Math.round(PX_PAR_M / cam.zoom)}</span>
         {!lectureSeule && [50, 100, 200].map((e) => (
           <button key={e} className={Math.round(PX_PAR_M / cam.zoom) === e ? 'actif' : ''} title={`Afficher et exporter au 1/${e}`} onClick={() => { s.set({ echelle: e }); const z = PX_PAR_M / e; setCam((k) => ({ zoom: z, x: taille.w / 2 - ((taille.w / 2 - k.x) / k.zoom) * z, y: taille.h / 2 - ((taille.h / 2 - k.y) / k.zoom) * z })) }}>1/{e}</button>

@@ -4,6 +4,7 @@ import { MATERIAUX, ouvrage } from '../donnees/catalogue'
 import { nomLatin } from '../donnees/vegetaux'
 import { aire, coins, longueur } from './geometrie'
 import { quantite } from './vegetation'
+import { cubature, relief } from './relief'
 
 export interface LigneMetre { cle: string; designation: string; unite: string; quantite: number; detail?: string }
 export interface LignePlante { vegetal: Vegetal; conditionnement: string; quantite: number; prix: number; repere: number }
@@ -34,6 +35,7 @@ export function calculerMetre(v: Variante, vegetaux: Vegetal[]): Metre {
   const mat = new Map<string, number>()
   const plantes = new Map<string, LignePlante>()
   const heures = Object.fromEntries(Object.keys(LOTS).map((k) => [k, 0])) as Record<Lot, number>
+  const rel = relief(v)
   let deblai = 0, remblai = 0, sMineral = 0, sVegetal = 0, sPelouse = 0, sEau = 0, demolition = 0
   const ajoutMat = (id: string, vol: number) => mat.set(id, (mat.get(id) ?? 0) + vol)
 
@@ -63,8 +65,8 @@ export function calculerMetre(v: Variante, vegetaux: Vegetal[]): Metre {
       }
       if (m.id === 'bassin') deblai += surface * (o.hauteur || m.hauteur)
       if (m.id === 'tuyau-pe' || m.id === 'cable') deblai += lineaire * 0.2 * 0.4
-      if (m.id === 'plateforme') remblai += surface * o.altitude
-      if (m.id === 'talus') remblai += (surface * (o.altitude + (o.altitudeFin ?? 0))) / 2
+      // Modelage du terrain : volumes calculés par rapport au terrain naturel (altitudes des sommets et points cotés).
+      if (m.id === 'plateforme' || m.id === 'talus') { const c = cubature(o, rel); remblai += c.remblai; deblai += c.deblai }
     } else if (o.genre === 'vegetal') {
       const veg = vegetaux.find((x) => x.id === o.ref)
       if (!veg) continue
@@ -90,7 +92,7 @@ export function calculerMetre(v: Variante, vegetaux: Vegetal[]): Metre {
 
   const sTerrain = aire(v.terrain)
   const terrassement: LigneMetre[] = []
-  if (deblai > 0.01) terrassement.push({ cle: 'terr-deblai', designation: 'Déblai et évacuation (décaissements, fosses, tranchées)', unite: 'm³', quantite: deblai })
+  if (deblai > 0.01) terrassement.push({ cle: 'terr-deblai', designation: 'Déblai et évacuation (décaissements, fosses, tranchées, modelage)', unite: 'm³', quantite: deblai })
   if (remblai > 0.01) terrassement.push({ cle: 'terr-remblai', designation: 'Remblai d’apport compacté (plateformes, talus)', unite: 'm³', quantite: remblai })
   if (demolition > 0.01) terrassement.push({ cle: 'demolition', designation: 'Surfaces d’ouvrages à déposer', unite: 'm²', quantite: demolition })
 

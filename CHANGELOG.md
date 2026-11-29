@@ -1,5 +1,26 @@
 # Historique des versions
 
+## 1.2.0
+
+Relief du terrain.
+
+### Nouveautés
+- Altitude de chaque sommet du terrain, saisie dans le panneau Terrain à côté de la longueur des côtés.
+- Points cotés à l'intérieur de la parcelle : posés d'un clic avec l'outil Terrain, déplaçables, altitude modifiable ; l'altitude proposée à la pose est celle du terrain à cet endroit.
+- Relief calculé par triangulation des sommets et points cotés (modèle « TIN » des relevés de géomètre).
+- Plan : courbes de niveau (équidistance automatique ou choisie, courbes maîtresses tous les 5 intervalles), cotes des sommets et des points cotés, altitude sous le curseur, dénivelé et pente dans l'outil Mesure.
+- Pente uniforme : donne au terrain une pente constante (en %) descendant vers la direction choisie.
+- Résumé du relief : altitudes extrêmes, dénivelé, pente maximale.
+- 3D : sol en relief, prolongé autour de la parcelle ; allées, pelouses, terrasses posées au sol, massifs, haies, murs, clôtures et réseaux suivent la pente ; plateformes, terrasses surélevées, bâtiments et pergolas descendent jusqu'au terrain ; la visite à pied suit le relief.
+- Métré : déblais et remblais des plateformes et talus calculés par rapport au terrain réel.
+- Plans PDF : courbes de niveau, cotes et légende.
+- Le projet d'exemple a désormais une pente douce de 1 m vers le sud et deux points cotés.
+
+### À savoir
+- Les cotes des plateformes et talus sont exprimées dans le même repère que les altitudes du terrain. Sur un projet sans altitudes saisies (terrain à 0), rien ne change.
+- Le devis du projet d'exemple passe de 35 326,91 € à 35 135,02 € HT, à cause de sa nouvelle pente ; sur terrain plat, le calcul est inchangé (vérifié par un test).
+- Format des données : version 3. Les projets des versions 1.0 et 1.1 sont repris automatiquement, avec un terrain plat.
+
 ## 1.1.0
 
 Version de fondation : rien ne change dans la façon de dessiner, mais les données sont mieux protégées et l'application s'installe.

@@ -6,7 +6,7 @@ import type { Client, Objet, Variante } from '../modele/types'
 const vegetaux = vegetauxInitiaux()
 const client: Client = { nom: '', adresse: '', telephone: '', email: '', zone: 'oceanique', sol: 'limoneux', ph: 6.8, exposition: 'soleil', budget: 0 }
 const plante = (ref: string, x: number, y: number, p: Partial<Objet> = {}): Objet => ({ id: `${ref}-${x}-${y}`, genre: 'vegetal', ref, forme: 'point', statut: 'projete', x, y, largeur: 1, profondeur: 1, rotation: 0, points: [], hauteur: 0, altitude: 0, ...p })
-const variante = (objets: Objet[]): Variante => ({ id: 'v', nom: 'A', terrain: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }, { x: 0, y: 20 }], objets, nord: 0, lignesLibres: [] })
+const variante = (objets: Objet[]): Variante => ({ id: 'v', nom: 'A', terrain: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }, { x: 0, y: 20 }], pointsCotes: [], objets, nord: 0, lignesLibres: [] })
 const titres = (o: Objet[], c = client) => controler(variante(o), c, vegetaux).map((a) => a.titre)
 
 describe('contrôles de cohérence', () => {

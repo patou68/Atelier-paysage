@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { Objet, Vec2, Vegetal } from '../../modele/types'
 import { dist, rad } from '../../calculs/geometrie'
+import { nappe, troncons, versPlan } from './Ouvrages3D'
 import { aspect, facteurAge, quantite, type Age } from '../../calculs/vegetation'
 
 interface Forme { veg: Vegetal; k: number; mois: number; selectionne?: boolean; simple?: boolean }
@@ -48,29 +49,37 @@ export function Vegetal3D({ o, veg, age, mois, selectionne, sol }: PropsVeg) {
     })
   }, [o, veg])
 
+  const couvert = useMemo(() => {
+    if (o.forme !== 'rect' || quantite(o, veg) <= 180) return null
+    const H = veg.hauteur * k * a.reduit, y0 = sol(o)
+    return nappe(o.largeur * 0.96, o.profondeur * 0.96, (lx, lz) => sol(versPlan(o, lx, lz)) - y0 + H)
+  }, [o, veg, k, a.reduit, sol])
+  const terre = useMemo(() => (o.forme === 'rect' ? nappe(o.largeur, o.profondeur, (lx, lz) => sol(versPlan(o, lx, lz)) - sol(o) + 0.03) : null), [o, sol])
+
   if (o.forme === 'point') return <group position={[o.x, sol(o), o.y]}><VolumeVegetal veg={veg} k={k} mois={mois} selectionne={selectionne} /></group>
 
   if (o.forme === 'rect') {
     const y = sol(o)
     const dense = quantite(o, veg) > 180
+    // Hauteur du sol sous chaque point du massif, relative au centre (terrain en pente).
+    const h = (lx: number, lz: number) => sol(versPlan(o, lx, lz)) - y
     return (
       <group position={[o.x, y, o.y]} rotation={[0, -rad(o.rotation), 0]}>
-        <mesh position={[0, 0.02, 0]} receiveShadow><boxGeometry args={[o.largeur, 0.04, o.profondeur]} /><meshStandardMaterial color="#7a5c40" roughness={1} emissive={selectionne ? '#1f7a5a' : '#000'} emissiveIntensity={selectionne ? 0.4 : 0} /></mesh>
+        <mesh geometry={terre!} receiveShadow><meshStandardMaterial color="#7a5c40" roughness={1} emissive={selectionne ? '#1f7a5a' : '#000'} emissiveIntensity={selectionne ? 0.4 : 0} /></mesh>
         {dense
-          ? <mesh position={[0, (veg.hauteur * k * a.reduit) / 2, 0]} castShadow><boxGeometry args={[o.largeur * 0.96, veg.hauteur * k * a.reduit, o.profondeur * 0.96]} /><meshStandardMaterial color={a.couleur} roughness={1} /></mesh>
-          : semis.map(([x, z], i) => <group key={i} position={[x, 0.03, z]} scale={0.85 + hasard(i + 7) * 0.3}><VolumeVegetal veg={veg} k={k} mois={mois} simple /></group>)}
+          ? <mesh geometry={couvert!} castShadow><meshStandardMaterial color={a.couleur} roughness={1} /></mesh>
+          : semis.map(([x, z], i) => <group key={i} position={[x, h(x, z) + 0.03, z]} scale={0.85 + hasard(i + 7) * 0.3}><VolumeVegetal veg={veg} k={k} mois={mois} simple /></group>)}
       </group>
     )
   }
 
   // Haie : volume continu extrudé le long du tracé.
   const H = veg.hauteur * k, W = Math.max(0.3, veg.largeur * Math.min(1, k + 0.2))
-  return <>{o.points.slice(0, -1).map((p, i) => {
-    const q = o.points[i + 1]
+  return <>{troncons(o.points, 1).map(([p, q], i) => {
     const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }
     return (
       <mesh key={i} position={[m.x, sol(m) + H / 2, m.y]} rotation={[0, -Math.atan2(q.y - p.y, q.x - p.x), 0]} castShadow={!a.nu} receiveShadow>
-        <boxGeometry args={[dist(p, q) + W * 0.5, H, W]} />
+        <boxGeometry args={[dist(p, q) + 0.02, H, W]} />
         <meshStandardMaterial color={a.couleur} roughness={1} transparent={a.nu} opacity={a.nu ? 0.35 : 1} emissive={selectionne ? '#1f7a5a' : '#000'} emissiveIntensity={selectionne ? 0.45 : 0} />
       </mesh>
     )

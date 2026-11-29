@@ -7,6 +7,7 @@ import { aire, boite, coins, dist, emprise, fmt, longueur } from '../calculs/geo
 import { quantite } from '../calculs/vegetation'
 import { controler } from '../calculs/controles'
 import { Ligne, Nombre, Section, lireFichier, reduireImage } from './Champs'
+import { Relief } from './Relief'
 
 export function Proprietes() {
   const s = useMagasin()
@@ -46,21 +47,25 @@ export function Proprietes() {
             <Section titre="Terrain">
               <Ligne nom="Surface"><output>{fmt(aire(v.terrain))} m²</output></Ligne>
               <Ligne nom="Périmètre"><output>{fmt(longueur(v.terrain, true))} m</output></Ligne>
-              <p className="note">Longueur de chaque côté, modifiable au clavier. Le sommet suivant se déplace dans l’axe du côté.</p>
-              {v.terrain.map((a, i) => {
-                const b = v.terrain[(i + 1) % v.terrain.length]
-                return (
-                  <Ligne key={i} nom={`Côté ${i + 1}`} pour={`cote-${i}`}>
-                    <Nombre id={`cote-${i}`} valeur={Math.round(dist(a, b) * 100) / 100} unite="m" min={0.1} sur={(l) => {
+              <Ligne nom="Nord" pour="nord"><Nombre id="nord" valeur={v.nord} unite="°" pas={5} min={-180} max={360} sur={(n) => s.majVariante((x) => ({ ...x, nord: n }))} /></Ligne>
+              <p className="note">Pour chaque sommet : son altitude, puis la longueur du côté qui le relie au suivant (le sommet suivant se déplace dans l’axe du côté).</p>
+              <div className="sommets">
+                <span>Sommet</span><span>Altitude</span><span>Côté</span>
+                {v.terrain.map((a, i) => {
+                  const b = v.terrain[(i + 1) % v.terrain.length]
+                  return [
+                    <label key={`n${i}`} htmlFor={`z-${i}`}>{i + 1}</label>,
+                    <Nombre key={`z${i}`} id={`z-${i}`} valeur={a.z ?? 0} unite="m" pas={0.05} min={-50} max={500} sur={(z) => s.majVariante((x) => ({ ...x, terrain: x.terrain.map((p, k) => (k === i ? { ...p, z } : p)) }))} />,
+                    <Nombre key={`c${i}`} id={`cote-${i}`} valeur={Math.round(dist(a, b) * 100) / 100} unite="m" min={0.1} sur={(l) => {
                       const d = dist(a, b) || 1
                       const j = (i + 1) % v.terrain.length
-                      s.majVariante((x) => ({ ...x, terrain: x.terrain.map((p, k) => (k === j ? { x: a.x + ((b.x - a.x) / d) * l, y: a.y + ((b.y - a.y) / d) * l } : p)) }))
-                    }} />
-                  </Ligne>
-                )
-              })}
-              <Ligne nom="Nord" pour="nord"><Nombre id="nord" valeur={v.nord} unite="°" pas={5} min={-180} max={360} sur={(n) => s.majVariante((x) => ({ ...x, nord: n }))} /></Ligne>
+                      s.majVariante((x) => ({ ...x, terrain: x.terrain.map((p, k) => (k === j ? { ...p, x: a.x + ((b.x - a.x) / d) * l, y: a.y + ((b.y - a.y) / d) * l } : p)) }))
+                    }} />,
+                  ]
+                })}
+              </div>
             </Section>
+            <Relief />
             <Section titre="Fond de plan">
               {v.fond ? (
                 <>

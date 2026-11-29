@@ -68,7 +68,7 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
 const maintenant = () => new Date().toISOString()
 
 export function projetVide(): Projet {
-  const v: Variante = { id: uid(), nom: 'Option A', terrain: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 15 }, { x: 0, y: 15 }], objets: [], nord: 0, lignesLibres: [] }
+  const v: Variante = { id: uid(), nom: 'Option A', terrain: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 15 }, { x: 0, y: 15 }], pointsCotes: [], objets: [], nord: 0, lignesLibres: [] }
   return { id: uid(), nom: 'Nouveau projet', client: { nom: '', adresse: '', telephone: '', email: '', zone: 'semi-oceanique', sol: 'limoneux', ph: 7, exposition: 'soleil', budget: 0 },
     variantes: [v], varianteActive: v.id, captures: [], marge: 25, tva: 20, creeLe: maintenant(), modifieLe: maintenant() }
 }
@@ -151,7 +151,7 @@ export const useMagasin = create<Etat>()(
         const s = get(), p = projetActif(s), v = varianteActive(s)
         if (!p || !v) return
         const lettre = String.fromCharCode(65 + p.variantes.length)
-        const nv: Variante = copie ? { ...clone(v), id: uid(), nom: `Option ${lettre}` } : { id: uid(), nom: `Option ${lettre}`, terrain: clone(v.terrain), fond: v.fond, objets: [], nord: v.nord, lignesLibres: [] }
+        const nv: Variante = copie ? { ...clone(v), id: uid(), nom: `Option ${lettre}` } : { id: uid(), nom: `Option ${lettre}`, terrain: clone(v.terrain), pointsCotes: clone(v.pointsCotes), equidistance: v.equidistance, fond: v.fond, objets: [], nord: v.nord, lignesLibres: [] }
         s.majProjet((x) => ({ ...x, variantes: [...x.variantes, nv], varianteActive: nv.id }))
         set({ selection: [], passe: [], futur: [] })
       },

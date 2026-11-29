@@ -2,6 +2,12 @@
 
 export interface Vec2 { x: number; y: number }
 
+/** Sommet du terrain : position et altitude (cote en mètres, 0 par défaut). */
+export interface Sommet extends Vec2 { z?: number }
+
+/** Point coté relevé à l'intérieur de la parcelle. */
+export interface PointCote { id: string; x: number; y: number; z: number }
+
 export type Statut = 'projete' | 'existant' | 'a_supprimer'
 export type Calque = 'existant' | 'terrain' | 'constructions' | 'reseaux' | 'vegetaux' | 'cotations'
 export type Forme = 'rect' | 'ligne' | 'point' | 'cote'
@@ -49,7 +55,7 @@ export interface Objet {
   points: Vec2[]
   /** hauteur de l'ouvrage (m), 0 = valeur du catalogue */
   hauteur: number
-  /** niveau du dessus du sol porteur (m) : terrasse surélevée, plateforme */
+  /** cote du dessus (m), dans le même repère que les altitudes du terrain : plateforme, terrasse surélevée */
   altitude: number
   /** talus : niveau à l'extrémité opposée (m) */
   altitudeFin?: number
@@ -86,7 +92,11 @@ export interface LigneLibre {
 export interface Variante {
   id: string
   nom: string
-  terrain: Vec2[]
+  terrain: Sommet[]
+  /** points d'altitude intérieurs ; avec les altitudes des sommets, ils définissent le relief */
+  pointsCotes: PointCote[]
+  /** équidistance des courbes de niveau en mètres ; 0 ou absent : automatique */
+  equidistance?: number
   objets: Objet[]
   fond?: ImageFond
   /** angle du nord par rapport au haut du plan, en degrés, sens horaire */

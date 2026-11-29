@@ -4,6 +4,8 @@ export const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y)
 export const rad = (d: number) => (d * Math.PI) / 180
 export const arrondi = (n: number, pas: number) => (pas > 0 ? Math.round(Math.round(n / pas) * pas * 10000) / 10000 : n)
 export const fmt = (n: number, d = 2) => n.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d })
+/** Cote au format des plans : +0,35 ou −0,20 */
+export const cote = (z: number) => `${z < -0.004 ? '−' : '+'}${Math.abs(z).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 export const euro = (n: number) => n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
 export const uid = () => Math.random().toString(36).slice(2, 10)
 
@@ -65,9 +67,9 @@ export function emprise(o: Objet): Vec2[] {
   if (o.forme === 'point') return [{ x: o.x, y: o.y }]
   return o.points
 }
-/** Niveau du sol porteur en un point : plateformes et talus. */
-export function niveauSol(p: Vec2, objets: Objet[]): number {
-  let z = 0
+/** Niveau du sol porteur en un point : cote des plateformes et talus qui le recouvrent, sinon terrain naturel (`terrain`). */
+export function niveauSol(p: Vec2, objets: Objet[], terrain: (p: Vec2) => number = () => 0): number {
+  let z = -Infinity
   for (const o of objets) {
     if (o.genre !== 'ouvrage' || o.forme !== 'rect' || o.statut === 'a_supprimer') continue
     if (o.ref !== 'plateforme' && o.ref !== 'talus' && !(o.altitude > 0)) continue
@@ -77,7 +79,7 @@ export function niveauSol(p: Vec2, objets: Objet[]): number {
       z = Math.max(z, o.altitude + ((o.altitudeFin ?? 0) - o.altitude) * t)
     } else z = Math.max(z, o.altitude)
   }
-  return z
+  return z === -Infinity ? terrain(p) : z
 }
 export function melange(a: string, b: string, t: number) {
   const h = (s: string) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16))
