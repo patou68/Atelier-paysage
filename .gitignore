@@ -26,6 +26,6 @@ dist-ssr
 # Sorties générées
 dist-single
 publication
-atelier-paysage.html
+atelier-paysage*.html
 *.zip
 dev-dist
