@@ -46,7 +46,7 @@ export function Bibliotheque() {
             <button className={surfaces === 'rect' ? 'actif' : ''} onClick={() => setSurfaces('rect')}>Rectangle</button>
             <button className={surfaces === 'poly' ? 'actif' : ''} onClick={() => setSurfaces('poly')}>Forme libre</button>
           </div>
-          <p className="note">{surfaces === 'poly' ? 'Gazon, allées, terrasses et dallages se tracent point par point.' : 'Les surfaces se posent en rectangle, à redimensionner ensuite.'}</p>
+          <p className="note">{surfaces === 'poly' ? 'Gazon, allées, terrasses, dallages et bassins se tracent point par point.' : 'Les surfaces se posent en rectangle, à redimensionner ensuite.'}</p>
         </div>
         <div className="defile">
           {FAMILLES.map((f) => (

@@ -53,7 +53,7 @@ export function local(o: Pick<Objet, 'x' | 'y' | 'rotation'>, p: Vec2): Vec2 {
   return { x: dx * c - dy * s, y: dx * s + dy * c }
 }
 export function distRect(p: Vec2, o: Objet) {
-  const q = coins(o)
+  const q = contour(o)
   return dansPolygone(p, q) ? 0 : distPolyligne(p, q, true)
 }
 export function boite(pts: Vec2[]) {
@@ -95,6 +95,34 @@ export function contour(o: Objet): Vec2[] {
   const r = o.lisse ? lisser(o.points) : o.points
   cacheContours.set(o.points, { lisse: !!o.lisse, c: r })
   return r
+}
+
+/** Aire signée : positive si les sommets tournent dans le sens trigonométrique du repère (x, y). */
+export function aireSignee(p: Vec2[]) {
+  let s = 0
+  for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a.x * b.y - b.x * a.y }
+  return s / 2
+}
+
+/** Contour décalé vers l'intérieur de `d` mètres (margelle d'un bassin, bordure). Décalage limité dans les angles aigus. */
+export function decalerInterieur(c: Vec2[], d: number): Vec2[] {
+  const sens = aireSignee(c) > 0 ? 1 : -1
+  const n = c.length
+  return c.map((p, i) => {
+    const a = c[(i - 1 + n) % n], b = c[(i + 1) % n]
+    const n1 = normale(a, p, sens), n2 = normale(p, b, sens)
+    let bx = n1.x + n2.x, by = n1.y + n2.y
+    const lb = Math.hypot(bx, by)
+    if (lb < 1e-9) return { x: p.x + n1.x * d, y: p.y + n1.y * d }
+    bx /= lb; by /= lb
+    const cos = Math.max(0.5, bx * n1.x + by * n1.y)
+    return { x: p.x + (bx * d) / cos, y: p.y + (by * d) / cos }
+  })
+}
+function normale(a: Vec2, b: Vec2, sens: number): Vec2 {
+  const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1
+  // normale tournée vers l'intérieur du contour
+  return { x: (-dy / l) * sens, y: (dx / l) * sens }
 }
 
 export const estSurface = (o: Objet) => o.forme === 'rect' || o.forme === 'poly'

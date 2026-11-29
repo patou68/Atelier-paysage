@@ -10,7 +10,7 @@ import { boite, dansPolygone, distPolyligne, melange, niveauSol } from '../calcu
 import { relief, type Relief } from '../calculs/relief'
 import { directionSoleil, dureeJour, positionSoleil } from '../calculs/soleil'
 import { AGES, type Age } from '../calculs/vegetation'
-import { RENDUS } from './rendus/Ouvrages3D'
+import { facesVersLeHaut, RENDUS } from './rendus/Ouvrages3D'
 import { Vegetal3D } from './rendus/Vegetaux3D'
 import { telecharger } from '../panneaux/Champs'
 
@@ -77,9 +77,9 @@ function maillageSol(terrain: Vec2[], rel: Relief) {
     const [i0, i1, i2] = [d.triangles[t], d.triangles[t + 1], d.triangles[t + 2]]
     const cible = dansPolygone({ x: (pts[i0].x + pts[i1].x + pts[i2].x) / 3, y: (pts[i0].y + pts[i1].y + pts[i2].y) / 3 }, terrain) ? dedans : dehors
     // ordre inversé : face visible vers le haut une fois le plan (x, y) posé en (x, z)
-    for (const i of [i0, i2, i1]) cible.push(pts[i].x, z[i], pts[i].y)
+    for (const i of [i0, i1, i2]) cible.push(pts[i].x, z[i], pts[i].y)
   }
-  const geo = (tab: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tab, 3)); g.computeVertexNormals(); return g }
+  const geo = (tab: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(facesVersLeHaut(tab), 3)); g.computeVertexNormals(); return g }
   const limite: THREE.Vector3[] = []
   for (let i = 0; i <= terrain.length; i++) {
     const a = terrain[i % terrain.length], c = terrain[(i + 1) % terrain.length], n = i === terrain.length ? 1 : Math.max(1, Math.ceil(Math.hypot(c.x - a.x, c.y - a.y) / 0.5))
@@ -94,7 +94,7 @@ function Sol({ terrain, rel }: { terrain: Vec2[]; rel: Relief }) {
     <>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, m.bas, 0]} receiveShadow><planeGeometry args={[600, 600]} /><meshStandardMaterial color="#b4c2a2" roughness={1} /></mesh>
       <mesh geometry={m.dehors} receiveShadow><meshStandardMaterial color="#b4c2a2" roughness={1} /></mesh>
-      <mesh geometry={m.dedans} receiveShadow><meshStandardMaterial color="#9fc07c" roughness={1} /></mesh>
+      <mesh geometry={m.dedans} receiveShadow><meshStandardMaterial color="#c2c49a" roughness={1} /></mesh>
       {/* @ts-expect-error : « line » désigne ici la primitive three.js, pas l'élément SVG */}
       <line geometry={m.limite}><lineBasicMaterial color="#3a4a40" /></line>
     </>
@@ -139,7 +139,7 @@ export default function Scene3D() {
   return (
     <div className="scene">
       <Canvas shadows frameloop={visite ? 'always' : 'demand'} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true, antialias: true }}
-        camera={{ position: [b.cx + taille * 0.7, taille * 0.75, b.cy + taille * 1.25], fov: 45, near: 0.1, far: 800 }}
+        camera={{ position: [b.cx + taille * 0.7, taille * 0.75, b.cy + taille * 1.25], fov: 45, near: 0.25, far: 600 }}
         onCreated={({ gl }) => { toile.current = gl.domElement }} onPointerMissed={() => !visite && s.selection.length && s.set({ selection: [] })}>
         <color attach="background" args={[ciel]} />
         <fog attach="fog" args={[ciel, taille * 3, taille * 12]} />

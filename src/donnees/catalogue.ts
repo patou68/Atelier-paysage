@@ -27,7 +27,7 @@ const DEFS: Def[] = [
   ['allee-gravier', 'Allée en gravier', 'Sols', 'constructions', 'rect', 6, 1.2, 0.03, '#cfc6b4', 'dalle', [c('grave', 0.15), c('gravier', 0.05)], 'maconnerie', 9, 'm²', 0.25],
   ['allee-stabilise', 'Allée en stabilisé', 'Sols', 'constructions', 'rect', 6, 1.2, 0.03, '#d6b98a', 'dalle', [c('grave', 0.15), c('stabilise', 0.08)], 'maconnerie', 8, 'm²', 0.3],
   ['allee-paves', 'Allée en pavés', 'Sols', 'constructions', 'rect', 6, 1.2, 0.05, '#9a8f86', 'dalle', [c('grave', 0.2), c('sable', 0.04)], 'maconnerie', 85, 'm²', 1.1],
-  ['pelouse', 'Gazon (semis)', 'Sols', 'terrain', 'rect', 8, 6, 0.02, '#8fbf6a', 'dalle', [c('terre', 0.1)], 'plantations', 4.5, 'm²', 0.05],
+  ['pelouse', 'Gazon (semis)', 'Sols', 'terrain', 'rect', 8, 6, 0.02, '#6fae4e', 'dalle', [c('terre', 0.1)], 'plantations', 4.5, 'm²', 0.05],
   ['bordure-acier', 'Bordure acier Corten', 'Limites', 'constructions', 'ligne', 0.02, 0, 0.1, '#8a4a2a', 'mur', [], 'maconnerie', 28, 'ml', 0.15],
   ['bordure-pierre', 'Bordure en pierre', 'Limites', 'constructions', 'ligne', 0.1, 0, 0.12, '#a8a296', 'mur', [c('beton', 0.1)], 'maconnerie', 35, 'ml', 0.25],
   ['muret-pierre', 'Muret en pierre sèche', 'Limites', 'constructions', 'ligne', 0.4, 0, 0.6, '#b0a48e', 'mur', [c('grave', 0.2)], 'maconnerie', 180, 'ml', 2.5],

@@ -51,3 +51,20 @@ describe('formes libres', () => {
     expect(dansPolygone({ x: 10, y: 16 }, contour(gazon))).toBe(true)
   })
 })
+
+describe('bassin en forme libre', () => {
+  it('se décale vers l’intérieur pour la margelle, quel que soit le sens du tracé', async () => {
+    const { decalerInterieur } = await import('./geometrie')
+    for (const c of [carre, [...carre].reverse()]) {
+      const int = decalerInterieur(c, 0.3)
+      expect(aire(int)).toBeCloseTo(3.4 * 3.4, 6)
+      for (const p of int) expect(dansPolygone(p, c)).toBe(true)
+    }
+  })
+  it('compte surface d’eau et déblai selon son contour', () => {
+    const v = { ...projetExemple().variantes[1], objets: [forme({ ref: 'bassin', hauteur: 0.6 })] }
+    const m = calculerMetre(v, vegetaux)
+    expect(m.surfaces.find((s) => s.cle === 'eau')!.quantite).toBe(16)
+    expect(m.deblai).toBeGreaterThanOrEqual(16 * 0.6)
+  })
+})

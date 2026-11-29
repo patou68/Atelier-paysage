@@ -46,7 +46,7 @@ Toute modification du modèle de données (`src/modele/types.ts`) doit s'accompa
 
 ## Limites connues
 
-- Bassins, plateformes et talus sont encore rectangulaires ; les autres surfaces et les massifs acceptent une forme libre.
+- Plateformes et talus sont encore rectangulaires ; les autres surfaces, les bassins et les massifs acceptent une forme libre.
 
 - Le contrôle d'exposition utilise l'exposition dominante de la fiche client, pas l'ombre calculée à l'emplacement de chaque plante.
 - L'heure de la simulation d'ensoleillement est l'heure solaire, sans décalage d'heure légale.

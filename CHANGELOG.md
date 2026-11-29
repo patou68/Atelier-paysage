@@ -1,5 +1,24 @@
 # Historique des versions
 
+## 1.4.0
+
+Bassins en forme libre et rendu 3D fidèle au plan.
+
+### Nouveautés
+- Le bassin accepte la forme libre (tracé point par point, bords arrondis, conversion d'un bassin rectangulaire). En 3D : margelle de 30 cm qui suit le contour et plan d'eau horizontal, calé sur le point haut du terrain ; côté aval, la margelle émerge du sol.
+- Liseré foncé au bord des surfaces en 3D (gazon, allées, terrasses), pour lire leur forme.
+- Sol de la parcelle en teinte prairie sèche et gazon d'un vert plus soutenu, en 2D comme en 3D, pour que les surfaces se détachent.
+
+### Corrections
+- Vue de dessus, les surfaces triangulées étaient invisibles (faces tournées vers le bas) : gazon et massifs en forme libre (1.3), mais aussi le sol en relief (1.2), remplacé à l'écran par un plan plat. Toutes ces faces sont désormais orientées vers le ciel.
+- Les formes libres suivent exactement leur contour en 3D, y compris dans les parties creuses (triangulation contrainte au lieu d'une grille).
+- Surfaces posées au sol rapprochées de la caméra pour ne plus scintiller avec le terrain ; meilleure précision de profondeur.
+- Les contrôles de distance aux constructions tiennent compte du contour réel d'un bassin en forme libre.
+
+### Qualité
+- 52 tests, dont l'orientation des faces 3D et l'égalité entre surface 3D et surface du plan pour des formes creuses.
+- Format des données : version 5.
+
 ## 1.3.0
 
 Formes libres.

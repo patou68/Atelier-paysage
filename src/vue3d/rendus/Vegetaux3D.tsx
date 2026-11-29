@@ -74,7 +74,7 @@ export function Vegetal3D({ o, veg, age, mois, selectionne, sol }: PropsVeg) {
 
   if (o.forme === 'poly' && libre) return (
     <group>
-      <mesh geometry={libre.terre} receiveShadow><meshStandardMaterial color="#7a5c40" roughness={1} emissive={selectionne ? '#1f7a5a' : '#000'} emissiveIntensity={selectionne ? 0.4 : 0} /></mesh>
+      <mesh geometry={libre.terre} receiveShadow><meshStandardMaterial color="#7a5c40" roughness={1} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} emissive={selectionne ? '#1f7a5a' : '#000'} emissiveIntensity={selectionne ? 0.4 : 0} /></mesh>
       {libre.couvert
         ? <mesh geometry={libre.couvert} castShadow><meshStandardMaterial color={a.couleur} roughness={1} /></mesh>
         : semisLibre.map((p, i) => <group key={i} position={[p.x, sol(p) + 0.03, p.y]} scale={0.85 + hasard(i + 7) * 0.3}><VolumeVegetal veg={veg} k={k} mois={mois} simple /></group>)}
@@ -90,7 +90,7 @@ export function Vegetal3D({ o, veg, age, mois, selectionne, sol }: PropsVeg) {
     const h = (lx: number, lz: number) => sol(versPlan(o, lx, lz)) - y
     return (
       <group position={[o.x, y, o.y]} rotation={[0, -rad(o.rotation), 0]}>
-        <mesh geometry={terre!} receiveShadow><meshStandardMaterial color="#7a5c40" roughness={1} emissive={selectionne ? '#1f7a5a' : '#000'} emissiveIntensity={selectionne ? 0.4 : 0} /></mesh>
+        <mesh geometry={terre!} receiveShadow><meshStandardMaterial color="#7a5c40" roughness={1} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} emissive={selectionne ? '#1f7a5a' : '#000'} emissiveIntensity={selectionne ? 0.4 : 0} /></mesh>
         {dense
           ? <mesh geometry={couvert!} castShadow><meshStandardMaterial color={a.couleur} roughness={1} /></mesh>
           : semis.map(([x, z], i) => <group key={i} position={[x, h(x, z) + 0.03, z]} scale={0.85 + hasard(i + 7) * 0.3}><VolumeVegetal veg={veg} k={k} mois={mois} simple /></group>)}

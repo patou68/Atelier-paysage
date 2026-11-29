@@ -14,9 +14,9 @@ export type Onglet = 'plan' | 'vegetaux' | 'chiffrage' | 'calendrier' | 'documen
 export type Vue = '2d' | '3d' | 'split' | 'comparer'
 export interface Placement { genre: 'ouvrage' | 'vegetal'; ref: string; forme: 'rect' | 'poly' | 'ligne' | 'point' }
 
-/** Surfaces que l'on peut tracer en forme libre : revêtements de sol et massifs plantés. */
+/** Surfaces que l'on peut tracer en forme libre : revêtements de sol, bassins et massifs plantés. */
 export const ACCEPTE_FORME_LIBRE = (genre: 'ouvrage' | 'vegetal', ref: string) =>
-  genre === 'vegetal' || (ouvrage(ref)?.rendu === 'dalle' && !['plateforme', 'talus'].includes(ref))
+  genre === 'vegetal' || ref === 'bassin' || (ouvrage(ref)?.rendu === 'dalle' && !['plateforme', 'talus'].includes(ref))
 
 interface Etat {
   projets: Projet[]

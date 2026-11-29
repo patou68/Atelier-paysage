@@ -1,8 +1,9 @@
 import { useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { ModeleOuvrage, Objet, Vec2 } from '../../modele/types'
-import Delaunator from 'delaunator'
-import { boite, coins, contour, dansPolygone, dist, distPolyligne, rad } from '../../calculs/geometrie'
+import { aire, coins, contour, decalerInterieur, dist, melange, rad } from '../../calculs/geometrie'
+import { nappePolygone } from '../maillage'
+export { facesVersLeHaut, nappePolygone, trianglesPolygone } from '../maillage'
 
 /** Propriétés communes à tous les rendus d'ouvrage. Pour passer à des modèles réalistes, remplacer le composant correspondant dans RENDUS. */
 export interface PropsRendu {
@@ -27,28 +28,11 @@ export function nappe(l: number, p: number, f: (lx: number, lz: number) => numbe
   return g
 }
 
-/**
- * Surface d'un contour quelconque qui épouse le relief, en coordonnées du plan : points du contour et grille intérieure,
- * triangulés, seuls les triangles intérieurs étant gardés. `f` donne la hauteur en chaque point.
- */
-export function nappePolygone(c: Vec2[], f: (p: Vec2) => number, pas = 0.5) {
-  const b = boite(c)
-  const pts: Vec2[] = [...c]
-  for (let x = b.minX + pas / 2; x < b.maxX; x += pas) for (let y = b.minY + pas / 2; y < b.maxY; y += pas) {
-    const p = { x, y }
-    if (dansPolygone(p, c) && distPolyligne(p, c, true) > pas * 0.3) pts.push(p)
-  }
-  const d = Delaunator.from(pts, (p) => p.x, (p) => p.y)
-  const tab: number[] = []
-  for (let t = 0; t < d.triangles.length; t += 3) {
-    const [i0, i1, i2] = [d.triangles[t], d.triangles[t + 1], d.triangles[t + 2]]
-    if (!dansPolygone({ x: (pts[i0].x + pts[i1].x + pts[i2].x) / 3, y: (pts[i0].y + pts[i1].y + pts[i2].y) / 3 }, c)) continue
-    for (const i of [i0, i2, i1]) tab.push(pts[i].x, f(pts[i]), pts[i].y)
-  }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(tab, 3))
-  g.computeVertexNormals()
-  return g
+/** Liseré qui souligne le contour d'une surface, posé juste au-dessus. */
+function Lisere({ c, f, couleur }: { c: Vec2[]; f: (p: Vec2) => number; couleur: string }) {
+  const geo = useMemo(() => new THREE.BufferGeometry().setFromPoints([...c, c[0]].map((p) => new THREE.Vector3(p.x, f(p) + 0.015, p.y))), [c, f])
+  // @ts-expect-error : « line » désigne ici la primitive three.js, pas l'élément SVG
+  return <line geometry={geo}><lineBasicMaterial color={couleur} /></line>
 }
 
 /** Volume vertical d'un contour quelconque, de la cote `bas` à la cote `haut`. */
@@ -70,8 +54,10 @@ export function troncons(pts: Vec2[], max = 1.2): [Vec2, Vec2][] {
   return res
 }
 
-export function Mat({ couleur, selectionne, opacite = 1, existant = false }: { couleur: string; selectionne?: boolean; opacite?: number; existant?: boolean }) {
-  return <meshStandardMaterial color={existant ? '#c9c6bf' : couleur} roughness={0.9} transparent={opacite < 1} opacity={opacite} emissive={selectionne ? '#1f7a5a' : '#000000'} emissiveIntensity={selectionne ? 0.45 : 0} />
+export function Mat({ couleur, selectionne, opacite = 1, existant = false, pose = false }: { couleur: string; selectionne?: boolean; opacite?: number; existant?: boolean; pose?: boolean }) {
+  // « pose » : revêtement plaqué sur le sol, rapproché de la caméra pour ne pas scintiller avec lui.
+  return <meshStandardMaterial color={existant ? '#c9c6bf' : couleur} roughness={0.9} transparent={opacite < 1} opacity={opacite} emissive={selectionne ? '#1f7a5a' : '#000000'} emissiveIntensity={selectionne ? 0.45 : 0}
+    polygonOffset={pose} polygonOffsetFactor={pose ? -2 : 0} polygonOffsetUnits={pose ? -2 : 0} />
 }
 
 function Boite({ taille, pos, children, ombre = true }: { taille: [number, number, number]; pos: [number, number, number]; children: ReactNode; ombre?: boolean }) {
@@ -100,14 +86,27 @@ function Dalle({ o, m, sol, selectionne, existant, alt }: PropsRendu) {
     }
     return plein ? null : nappe(o.largeur, o.profondeur, (lx, lz) => alt(versPlan(o, lx, lz)) + h)
   }, [o, alt, h, plein])
-  if (o.forme === 'poly' && geo) return <mesh geometry={geo} receiveShadow castShadow={plein || h > 0.04}><Mat couleur={m.couleur} selectionne={selectionne} existant={existant} /></mesh>
+  if (o.forme === 'poly' && geo) {
+    const c = contour(o), f = plein ? () => o.altitude + h : (p: Vec2) => alt(p) + h
+    return (
+      <>
+        <mesh geometry={geo} receiveShadow castShadow={plein || h > 0.04}><Mat couleur={m.couleur} selectionne={selectionne} existant={existant} pose={!plein} /></mesh>
+        <Lisere c={c} f={f} couleur={melange(m.couleur, '#000000', 0.35)} />
+      </>
+    )
+  }
   if (plein || !geo) {
     // Ouvrage à niveau constant : bloc qui descend jusqu'au point le plus bas du terrain sous son emprise.
     const haut = sol + (m.id === 'plateforme' ? 0 : h)
     const bas = Math.min(...coins(o).map((q) => alt(q)), sol) - 0.05
     return <Place o={o}><Boite taille={[o.largeur, Math.max(0.02, haut - bas), o.profondeur]} pos={[0, (haut + bas) / 2, 0]}><Mat couleur={m.couleur} selectionne={selectionne} existant={existant} /></Boite></Place>
   }
-  return <Place o={o}><mesh geometry={geo} receiveShadow castShadow={h > 0.04}><Mat couleur={m.couleur} selectionne={selectionne} existant={existant} /></mesh></Place>
+  return (
+    <>
+      <Place o={o}><mesh geometry={geo} receiveShadow castShadow={h > 0.04}><Mat couleur={m.couleur} selectionne={selectionne} existant={existant} pose /></mesh></Place>
+      <Lisere c={coins(o)} f={(p) => alt(p) + h} couleur={melange(m.couleur, '#000000', 0.35)} />
+    </>
+  )
 }
 
 function Mur({ o, m, selectionne, existant, alt }: PropsRendu) {
@@ -155,7 +154,28 @@ function Abri({ o, m, sol, selectionne, existant, alt }: PropsRendu) {
   )
 }
 
-function Bassin({ o, m, sol, selectionne }: PropsRendu) {
+function Bassin({ o, m, sol, selectionne, alt }: PropsRendu) {
+  const libre = useMemo(() => {
+    if (o.forme !== 'poly') return null
+    // Un plan d'eau est horizontal : calé sur le point haut du contour, pour ne jamais passer sous le terrain voisin ;
+    // côté aval, la margelle émerge du sol (bassin légèrement surélevé).
+    const ext = contour(o), int = decalerInterieur(ext, Math.min(0.3, Math.sqrt(Math.abs(aire(ext))) / 6))
+    const zs = ext.map((p) => alt(p)), niveau = Math.max(...zs)
+    const forme = new THREE.Shape(ext.map((p) => new THREE.Vector2(p.x, -p.y)))
+    forme.holes.push(new THREE.Path(int.map((p) => new THREE.Vector2(p.x, -p.y))))
+    const bas = Math.min(...zs) - 0.05, haut = niveau + 0.1
+    const margelle = new THREE.ExtrudeGeometry(forme, { depth: haut - bas, bevelEnabled: false })
+    margelle.rotateX(-Math.PI / 2); margelle.translate(0, bas, 0)
+    const eau = new THREE.ShapeGeometry(new THREE.Shape(int.map((p) => new THREE.Vector2(p.x, -p.y))))
+    eau.rotateX(-Math.PI / 2); eau.translate(0, haut - 0.06, 0)
+    return { margelle, eau }
+  }, [o, alt])
+  if (libre) return (
+    <>
+      <mesh geometry={libre.margelle} castShadow receiveShadow><Mat couleur="#a8a296" selectionne={selectionne} /></mesh>
+      <mesh geometry={libre.eau} receiveShadow><meshStandardMaterial color={m.couleur} roughness={0.15} metalness={0.2} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} /></mesh>
+    </>
+  )
   return (
     <Place o={o} y={sol}>
       <Boite taille={[o.largeur, 0.1, o.profondeur]} pos={[0, 0.05, 0]} ombre={false}><Mat couleur="#a8a296" selectionne={selectionne} /></Boite>

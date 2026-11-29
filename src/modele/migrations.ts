@@ -4,10 +4,11 @@ import type { Client, Entreprise, Objet, Palette, PointCote, Prix, Projet, Somme
  * Version du format des données enregistrées.
  * 0 : version 1.0 (localStorage, sans numéro) ; 2 : version 1.1 (IndexedDB, captures rangées dans chaque projet) ;
  * 3 : version 1.2 (altitudes des sommets du terrain, points cotés, équidistance des courbes) ;
- * 4 : version 1.3 (surfaces et massifs en forme libre, bords arrondis). Les versions antérieures refusent ces fichiers.
+ * 4 : version 1.3 (surfaces et massifs en forme libre, bords arrondis) ;
+ * 5 : version 1.4 (bassins en forme libre). Les versions antérieures refusent ces fichiers au lieu de les déformer.
  * Toute évolution du modèle incrémente ce numéro et ajoute une étape dans `migrerEtat` et `migrerProjet`.
  */
-export const VERSION_DONNEES = 4
+export const VERSION_DONNEES = 5
 
 const FORMAT_PROJET = 'atelier-paysage/projet'
 const FORMAT_SAUVEGARDE = 'atelier-paysage/sauvegarde'
