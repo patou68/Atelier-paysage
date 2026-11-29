@@ -112,6 +112,8 @@ export interface Projet {
   client: Client
   variantes: Variante[]
   varianteActive: string
+  /** vues 3D capturées (images JPEG en data URL), reprises dans la note de synthèse */
+  captures: string[]
   marge: number
   tva: number
   creeLe: string

@@ -13,6 +13,8 @@ import { calculerDevis } from './calculs/metre'
 import { controler } from './calculs/controles'
 import { euro } from './calculs/geometrie'
 import { quantite } from './calculs/vegetation'
+import { useSauvegarde } from './modele/stockage'
+import { usePwa } from './pwa'
 
 const Scene3D = lazy(() => import('./vue3d/Scene3D'))
 
@@ -86,6 +88,9 @@ export default function App() {
   }, [])
 
   const devis = useMemo(() => (v ? calculerDevis(p, v, s.vegetaux, s.prix) : null), [p, v, s.vegetaux, s.prix])
+  const sauvegarde = useSauvegarde()
+  const pwa = usePwa()
+  if (!sauvegarde.pret) return <div className="demarrage"><p>Ouverture de vos projets…</p></div>
   if (!v) return null
 
   return (
@@ -103,6 +108,18 @@ export default function App() {
         {devis && <button className="total" title="Total du devis, mis à jour à chaque modification du plan" onClick={() => s.set({ onglet: 'chiffrage' })}>{euro(devis.ht)} HT</button>}
       </header>
 
+      {sauvegarde.erreur && (
+        <div className="bandeau alerte" role="alert">
+          <strong>Enregistrement impossible.</strong> {sauvegarde.erreur}
+          <button onClick={() => s.set({ onglet: 'reglages' })}>Exporter une sauvegarde</button>
+        </div>
+      )}
+      {pwa.majDispo && (
+        <div className="bandeau info" role="status">
+          Une nouvelle version d’Atelier Paysage est prête.
+          <button className="primaire" onClick={pwa.mettreAJour}>Mettre à jour</button>
+        </div>
+      )}
       {s.onglet === 'plan' ? (
         <>
           <div className="sous-barre">

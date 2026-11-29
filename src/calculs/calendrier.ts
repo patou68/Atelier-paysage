@@ -44,7 +44,7 @@ export function calendrier(v: Variante, vegetaux: Vegetal[]): Tache[] {
   add('Entretien', 'Nettoyage des touffes sèches, division si nécessaire', [3], tous.filter((x) => x.categorie === 'vivace'))
   add('Entretien', 'Suppression des fleurs fanées pour prolonger la floraison', plage(6, 9), tous.filter((x) => x.categorie === 'vivace' && x.floraisonFin - x.floraisonDebut >= 3))
   add('Entretien', 'Protection hivernale (paillage épais, voile)', [11, 12], tous.filter((x) => x.rusticite > -13 && !(x.categorie === 'potagere' && x.rusticite > -6)))
-  add('Entretien', 'Renouvellement du paillage des massifs et haies', [4, 10], tous.filter((x) => x.categorie !== 'potagere' && x.categorie !== 'arbre').slice(0, 1).length ? tous.filter((x) => ['arbuste', 'vivace', 'haie', 'graminee'].includes(x.categorie)) : [])
+  add('Entretien', 'Renouvellement du paillage des massifs et haies', [4, 10], tous.filter((x) => ['arbuste', 'vivace', 'haie', 'graminee', 'couvre-sol'].includes(x.categorie)))
   add('Entretien', 'Apport de compost au pied', [3, 11], tous.filter((x) => x.categorie === 'potagere' || x.genre === 'Rosa' || x.genre === 'Hydrangea'))
   add('Récolte', 'Récolte des petits fruits', [6, 7, 8], tous.filter((x) => ['Rubus', 'Ribes', 'Vaccinium', 'Fragaria'].includes(x.genre)))
   add('Récolte', 'Récolte des fruitiers', [8, 9, 10], tous.filter((x) => x.categorie === 'potagere' && x.hauteur >= 3))

@@ -1,5 +1,6 @@
 import { useMagasin, useProjet } from '../modele/magasin'
-import { SOLS, ZONES, type Client, type Projet } from '../modele/types'
+import { SOLS, ZONES, type Client } from '../modele/types'
+import { enveloppeProjet, lireFichierProjet } from '../modele/migrations'
 import { aire, euro, fmt } from '../calculs/geometrie'
 import { Confirmer, Nombre, lireFichier, telecharger } from './Champs'
 
@@ -8,12 +9,12 @@ export function PageProjets() {
   const p = useProjet()
   const majClient = (c: Partial<Client>) => s.majProjet((x) => ({ ...x, client: { ...x.client, ...c } }))
   const importer = async () => {
+    const contenu = await lireFichier('.json,application/json', 'texte')
     try {
-      const brut = JSON.parse(await lireFichier('.json,application/json', 'texte')) as Projet
-      if (!brut?.variantes?.length || !brut.client) throw new Error('format')
-      s.importerProjet(brut)
-      s.dire(`Projet « ${brut.nom} » importé`)
-    } catch { s.dire('Ce fichier n’est pas un projet Atelier Paysage valide.') }
+      const projet = lireFichierProjet(JSON.parse(contenu))
+      s.importerProjet(projet)
+      s.dire(`Projet « ${projet.nom} » importé`)
+    } catch (e) { s.dire(e instanceof SyntaxError ? 'Ce fichier n’est pas un fichier JSON lisible.' : (e as Error).message) }
   }
   return (
     <div>
@@ -32,7 +33,7 @@ export function PageProjets() {
             <div className="boutons">
               {x.id === p.id ? <button onClick={() => s.set({ onglet: 'plan' })} className="primaire">Ouvrir le plan</button> : <button onClick={() => s.ouvrirProjet(x.id)}>Ouvrir</button>}
               <button onClick={() => { s.dupliquerProjet(x.id); s.dire('Projet dupliqué : utilisez la copie comme modèle de départ.') }}>Dupliquer</button>
-              <button onClick={() => telecharger(`${x.nom}.json`.replace(/[\\/:*?"<>|]/g, ' '), JSON.stringify(x, null, 1), 'application/json')}>Exporter</button>
+              <button onClick={() => telecharger(`${x.nom}.json`.replace(/[\\/:*?"<>|]/g, ' '), JSON.stringify(enveloppeProjet(x), null, 1), 'application/json')}>Exporter</button>
               <Confirmer libelle="Supprimer" sur={() => s.supprimerProjet(x.id)} />
             </div>
           </div>

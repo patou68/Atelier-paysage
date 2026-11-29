@@ -1,0 +1,23 @@
+name: Vérification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tests des calculs, de la base végétale et des données
+        run: npm test
+      - name: Construction de l'application installable
+        run: npm run build
+      - name: Construction du fichier HTML unique
+        run: npm run build:fichier

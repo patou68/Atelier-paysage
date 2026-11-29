@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { stockageIDB, useSauvegarde } from './stockage'
+import { migrerEtat, VERSION_DONNEES, type DonneesPersistees } from './migrations'
 import type { Calque, Entreprise, Objet, Palette, Prix, Projet, Variante, Vec2, Vegetal } from './types'
 import { ouvrage, prixInitiaux } from '../donnees/catalogue'
 import { vegetauxInitiaux } from '../donnees/vegetaux'
@@ -34,7 +36,6 @@ interface Etat {
   heure: number
   age: Age
   etatActuel: boolean
-  captures: string[]
   passe: Variante[]
   futur: Variante[]
   message: string
@@ -56,6 +57,9 @@ interface Etat {
   supprimerProjet: (id: string) => void
   importerProjet: (p: Projet) => void
   nouvelleVariante: (copie: boolean) => void
+  ajouterCapture: (dataUrl: string) => void
+  retirerCapture: (i: number) => void
+  restaurer: (d: DonneesPersistees) => void
   supprimerVariante: (id: string) => void
   reinitialiser: () => void
 }
@@ -66,7 +70,7 @@ const maintenant = () => new Date().toISOString()
 export function projetVide(): Projet {
   const v: Variante = { id: uid(), nom: 'Option A', terrain: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 15 }, { x: 0, y: 15 }], objets: [], nord: 0, lignesLibres: [] }
   return { id: uid(), nom: 'Nouveau projet', client: { nom: '', adresse: '', telephone: '', email: '', zone: 'semi-oceanique', sol: 'limoneux', ph: 7, exposition: 'soleil', budget: 0 },
-    variantes: [v], varianteActive: v.id, marge: 25, tva: 20, creeLe: maintenant(), modifieLe: maintenant() }
+    variantes: [v], varianteActive: v.id, captures: [], marge: 25, tva: 20, creeLe: maintenant(), modifieLe: maintenant() }
 }
 
 const entrepriseVide: Entreprise = { nom: 'Votre entreprise de paysage', adresse: '', telephone: '', email: '', siret: '', logo: '' }
@@ -77,7 +81,7 @@ export const useMagasin = create<Etat>()(
       projets: [projetExemple()], projetActif: 'exemple', vegetaux: vegetauxInitiaux(), prix: prixInitiaux(), entreprise: entrepriseVide,
       palettes: [{ id: 'pal-sec', nom: 'Jardin sec, plein soleil', vegetaux: ['lavandula-angustifolia-hidcote', 'perovskia-atriplicifolia-blue-spire', 'stipa-tenuissima', 'gaura-lindheimeri', 'cistus-x-purpureus', 'salvia-nemorosa-caradonna', 'olea-europaea'] }],
       onglet: 'plan', vue: '2d', outil: 'selection', placement: null, selection: [], calquesMasques: [], calquesVerrouilles: [], pasGrille: 0.1, aimant: true, echelle: 100,
-      mois: 6, heure: 15, age: '5ans', etatActuel: false, captures: [], passe: [], futur: [], message: '',
+      mois: 6, heure: 15, age: '5ans', etatActuel: false, passe: [], futur: [], message: '',
       set: (p) => set(p),
       dire: (m) => { set({ message: m }); setTimeout(() => get().message === m && set({ message: '' }), 3500) },
       jalon: () => { const v = varianteActive(get()); if (v) set((s) => ({ passe: [...s.passe.slice(-60), clone(v)], futur: [] })) },
@@ -158,15 +162,19 @@ export const useMagasin = create<Etat>()(
         get().majProjet((x) => ({ ...x, variantes: reste, varianteActive: x.varianteActive === id ? reste[0].id : x.varianteActive }))
         set({ selection: [], passe: [], futur: [] })
       },
+      ajouterCapture: (dataUrl) => get().majProjet((p) => ({ ...p, captures: [...p.captures.slice(-7), dataUrl] })),
+      retirerCapture: (i) => get().majProjet((p) => ({ ...p, captures: p.captures.filter((_, j) => j !== i) })),
+      restaurer: (d) => set({ ...d, selection: [], passe: [], futur: [], onglet: 'plan' }),
       reinitialiser: () => set({ projets: [projetExemple()], projetActif: 'exemple', vegetaux: vegetauxInitiaux(), prix: prixInitiaux(), palettes: [], selection: [], passe: [], futur: [] }),
     }),
     {
-      name: 'atelier-paysage-v1',
-      partialize: (s) => ({ projets: s.projets, projetActif: s.projetActif, vegetaux: s.vegetaux, prix: s.prix, entreprise: s.entreprise, palettes: s.palettes }),
-      storage: {
-        getItem: (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null } catch { return null } },
-        setItem: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* stockage indisponible ou plein : l'application continue en mémoire */ } },
-        removeItem: (k) => { try { localStorage.removeItem(k) } catch { /* idem */ } },
+      name: 'etat',
+      version: VERSION_DONNEES,
+      migrate: (etat, version) => migrerEtat(etat, version) as unknown as Etat,
+      partialize: (s): DonneesPersistees => ({ projets: s.projets, projetActif: s.projetActif, vegetaux: s.vegetaux, prix: s.prix, entreprise: s.entreprise, palettes: s.palettes }),
+      storage: stockageIDB<DonneesPersistees>(),
+      onRehydrateStorage: () => (_etat, erreur) => {
+        useSauvegarde.setState({ pret: true, erreur: erreur ? 'Impossible de relire les données enregistrées : le navigateur bloque le stockage. Les modifications ne seront pas conservées.' : '' })
       },
     },
   ),
