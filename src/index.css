@@ -221,3 +221,14 @@ tr.cliquable:hover td { background: var(--accent-doux); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 @container (max-width: 560px) { .plan-aide, .plan-coord { display: none; } }
+
+/* Version 1.1 : démarrage, bandeaux d'état, réglages */
+.demarrage { height: 100%; display: grid; place-items: center; color: var(--texte-2); }
+.bandeau { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 14px; font-size: 13px; flex: none; }
+.bandeau.alerte { background: var(--alerte-doux); color: var(--texte); border-bottom: 1px solid var(--alerte); }
+.bandeau.alerte strong { color: var(--alerte); }
+.bandeau.info { background: var(--accent-doux); border-bottom: 1px solid var(--accent); }
+.bandeau button { margin-left: auto; }
+.jauge { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; max-width: 420px; }
+.jauge i { display: block; height: 100%; background: var(--accent); }
+.version { color: var(--texte-2); font-size: 12px; font-variant-numeric: tabular-nums; }

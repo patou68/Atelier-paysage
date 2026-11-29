@@ -90,6 +90,6 @@ export function projetExemple(): Projet {
   return {
     id: 'exemple', nom: 'Jardin Lefèvre (exemple)',
     client: { nom: 'M. et Mme Lefèvre (client fictif)', adresse: '12 chemin des Tilleuls, 49000 Angers', telephone: '', email: '', zone: 'oceanique', sol: 'limoneux', ph: 6.8, exposition: 'soleil', budget: 38000 },
-    variantes: [a, b], varianteActive: 'var-a', marge: 25, tva: 20, creeLe: jour, modifieLe: jour,
+    variantes: [a, b], varianteActive: 'var-a', captures: [], marge: 25, tva: 20, creeLe: jour, modifieLe: jour,
   }
 }

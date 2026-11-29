@@ -93,9 +93,9 @@ export default function Scene3D() {
     const c = toile.current
     if (!c) return
     const url = c.toDataURL('image/jpeg', 0.9)
-    s.set({ captures: [...s.captures.slice(-5), url] })
+    s.ajouterCapture(url)
     fetch(url).then((r) => r.blob()).then((blob) => telecharger(`${p.nom} - vue 3D.jpg`, blob))
-    s.dire('Vue capturée : elle est aussi ajoutée aux documents du dossier.')
+    s.dire('Vue capturée et ajoutée aux documents du projet.')
   }
   const tenir = (c: Partial<Commandes>) => ({
     onPointerDown: () => Object.assign(commandes.current, c), onPointerUp: () => { commandes.current = { avant: 0, cote: 0 } }, onPointerLeave: () => { commandes.current = { avant: 0, cote: 0 } },
