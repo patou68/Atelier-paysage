@@ -2,7 +2,7 @@ import { Circle, Group, Line, Rect, Shape, Text } from 'react-konva'
 import type Konva from 'konva'
 import type { Calque, Objet, Vegetal } from '../modele/types'
 import { ouvrage } from '../donnees/catalogue'
-import { dist, fmt, longueur } from '../calculs/geometrie'
+import { boite, centreDe, contour, dist, fmt, longueur } from '../calculs/geometrie'
 import { quantite } from '../calculs/vegetation'
 
 export function calqueDe(o: Objet): Calque {
@@ -44,7 +44,7 @@ export function ObjetPlan({ o, veg, u, selectionne, actif, aimant, surSelection,
     onMouseDown: (e: Konva.KonvaEventObject<MouseEvent>) => surSelection(o.id, e.evt.shiftKey),
     onTap: () => surSelection(o.id, false),
     onDragStart: (e: Konva.KonvaEventObject<DragEvent>) => { if (e.target === e.currentTarget) surDebut() },
-    onDragMove: (e: Konva.KonvaEventObject<DragEvent>) => { if (e.target === e.currentTarget && o.forme !== 'ligne' && o.forme !== 'cote') e.target.position({ x: aimant(e.target.x()), y: aimant(e.target.y()) }) },
+    onDragMove: (e: Konva.KonvaEventObject<DragEvent>) => { if (e.target === e.currentTarget && o.forme !== 'ligne' && o.forme !== 'cote' && o.forme !== 'poly') e.target.position({ x: aimant(e.target.x()), y: aimant(e.target.y()) }) },
   }
   const halo = selectionne ? { shadowColor: '#1f7a5a', shadowBlur: 10, shadowOpacity: 0.9 } : {}
   const etiquette = (texte: string, largeurM: number, y = 0, couleur = '#1f2a24') =>
@@ -74,6 +74,42 @@ export function ObjetPlan({ o, veg, u, selectionne, actif, aimant, surSelection,
         {supprime && <Line points={[-o.largeur / 2, -o.profondeur / 2, o.largeur / 2, o.profondeur / 2]} stroke={ROUGE} strokeWidth={1.5 * u} listening={false} />}
         {etiquette(nom, o.largeur)}
         {(o.altitude > 0 || (o.altitudeFin ?? 0) > 0) && etiquette(m?.id === 'talus' ? `${fmt(o.altitude)} → ${fmt(o.altitudeFin ?? 0)} m` : `+${fmt(o.altitude)} m`, o.largeur, police * 1.3, '#4a5a52')}
+      </Group>
+    )
+  }
+
+  if (o.forme === 'poly') {
+    // Forme libre : contour (lissé ou non) rempli comme un rectangle, sommets éditables une fois sélectionnée.
+    const c = contour(o)
+    const couleur = veg ? veg.couleurFeuillage : existant ? '#d9d6cf' : m?.couleur ?? '#cccccc'
+    const centre = centreDe(o.points)
+    const b = boite(c)
+    const nom = veg ? `${veg.nomCommun} ×${quantite(o, veg)}` : m?.nom ?? ''
+    return (
+      <Group {...commun}
+        onDragEnd={(e) => { if (e.target !== e.currentTarget) return; const dx = aimant(e.target.x()), dy = aimant(e.target.y()); e.target.position({ x: 0, y: 0 }); surDeplace(o.id, dx, dy) }}
+        onDblClick={(e) => {
+          // Double-clic sur la forme : nouveau sommet sur le côté le plus proche.
+          const st = e.target.getStage()!, tr = (e.currentTarget as Konva.Group).getAbsoluteTransform().copy().invert()
+          const p = tr.point(st.getPointerPosition()!)
+          const n = o.points.length
+          let meilleur = 0, dmin = Infinity
+          for (let i = 0; i < n; i++) { const a = o.points[i], q = o.points[(i + 1) % n]; const d = dist(p, a) + dist(p, q) - dist(a, q); if (d < dmin) { dmin = d; meilleur = i } }
+          surDebut()
+          surPoints(o.id, [...o.points.slice(0, meilleur + 1), { x: aimant(p.x), y: aimant(p.y) }, ...o.points.slice(meilleur + 1)])
+        }}>
+        <Line points={c.flatMap((p) => [p.x, p.y])} closed fill={couleur} opacity={veg ? 0.38 : 0.92} stroke={veg ? '#2f6b3a' : trait} strokeWidth={(selectionne ? 2.2 : 1.2) * u}
+          dash={veg ? [5 * u, 3 * u] : tirets} {...halo} />
+        {supprime && <Line points={[b.minX, b.minY, b.maxX, b.maxY]} stroke={ROUGE} strokeWidth={1.5 * u} listening={false} />}
+        {b.l / u > 46 && <Text text={nom} fontSize={police} fill="#1f2a24" width={b.l} x={centre.x - b.l / 2} y={centre.y - police / 2} align="center" wrap="none" ellipsis listening={false} fontFamily="Inter, system-ui, sans-serif" />}
+        {selectionne && actif && o.lisse && <Line points={o.points.flatMap((p) => [p.x, p.y])} closed stroke="#1f7a5a" strokeWidth={0.8 * u} dash={[4 * u, 3 * u]} listening={false} />}
+        {selectionne && actif && o.points.map((p, i) => (
+          <Circle key={i} x={p.x} y={p.y} radius={5.5 * u} fill="#ffffff" stroke="#1f7a5a" strokeWidth={1.5 * u} draggable
+            onDragStart={(e) => { e.cancelBubble = true; surDebut() }}
+            onDragMove={(e) => { e.cancelBubble = true; const x = aimant(e.target.x()), y = aimant(e.target.y()); e.target.position({ x, y }); surPoints(o.id, o.points.map((q, j) => (j === i ? { x, y } : q))) }}
+            onDragEnd={(e) => { e.cancelBubble = true }}
+            onDblClick={(e) => { e.cancelBubble = true; if (o.points.length > 3) { surDebut(); surPoints(o.id, o.points.filter((_, j) => j !== i)) } }} />
+        ))}
       </Group>
     )
   }

@@ -5,7 +5,9 @@ import * as THREE from 'three'
 import { useMagasin, useProjet, useVariante } from '../modele/magasin'
 import { MOIS, ZONES, type Objet, type Vec2 } from '../modele/types'
 import { ouvrage } from '../donnees/catalogue'
-import { boite, melange, niveauSol } from '../calculs/geometrie'
+import Delaunator from 'delaunator'
+import { boite, dansPolygone, distPolyligne, melange, niveauSol } from '../calculs/geometrie'
+import { relief, type Relief } from '../calculs/relief'
 import { directionSoleil, dureeJour, positionSoleil } from '../calculs/soleil'
 import { AGES, type Age } from '../calculs/vegetation'
 import { RENDUS } from './rendus/Ouvrages3D'
@@ -53,18 +55,48 @@ function Marche({ depart, sol, commandes }: { depart: Vec2; sol: (p: Vec2) => nu
   return null
 }
 
-function Sol({ terrain }: { terrain: Vec2[] }) {
-  const geo = useMemo(() => {
-    const s = new THREE.Shape(terrain.map((p) => new THREE.Vector2(p.x, -p.y)))
-    return new THREE.ShapeGeometry(s)
-  }, [terrain])
-  const limite = useMemo(() => new THREE.BufferGeometry().setFromPoints([...terrain, terrain[0]].map((p) => new THREE.Vector3(p.x, 0.03, p.y))), [terrain])
+/**
+ * Sol en relief : triangulation d'une grille, des sommets du terrain et de points pris le long de ses limites,
+ * prolongée de 8 m autour de la parcelle pour que le bord ne forme pas de marche.
+ */
+function maillageSol(terrain: Vec2[], rel: Relief) {
+  const b = boite(terrain), marge = 8
+  const pas = Math.min(2, Math.max(0.4, Math.max(b.l, b.h) / 50))
+  const pts: Vec2[] = [...terrain, ...rel.points]
+  for (let i = 0; i < terrain.length; i++) {
+    const a = terrain[i], c = terrain[(i + 1) % terrain.length], n = Math.max(1, Math.ceil(Math.hypot(c.x - a.x, c.y - a.y) / (pas / 2)))
+    for (let k = 1; k < n; k++) pts.push({ x: a.x + ((c.x - a.x) * k) / n, y: a.y + ((c.y - a.y) * k) / n })
+  }
+  for (let x = b.minX - marge; x <= b.maxX + marge + 1e-9; x += pas)
+    for (let y = b.minY - marge; y <= b.maxY + marge + 1e-9; y += pas)
+      if (distPolyligne({ x, y }, terrain, true) > pas * 0.35) pts.push({ x, y })
+  const d = Delaunator.from(pts, (p) => p.x, (p) => p.y)
+  const z = pts.map((p) => rel.altitude(p))
+  const dedans: number[] = [], dehors: number[] = []
+  for (let t = 0; t < d.triangles.length; t += 3) {
+    const [i0, i1, i2] = [d.triangles[t], d.triangles[t + 1], d.triangles[t + 2]]
+    const cible = dansPolygone({ x: (pts[i0].x + pts[i1].x + pts[i2].x) / 3, y: (pts[i0].y + pts[i1].y + pts[i2].y) / 3 }, terrain) ? dedans : dehors
+    // ordre inversé : face visible vers le haut une fois le plan (x, y) posé en (x, z)
+    for (const i of [i0, i2, i1]) cible.push(pts[i].x, z[i], pts[i].y)
+  }
+  const geo = (tab: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tab, 3)); g.computeVertexNormals(); return g }
+  const limite: THREE.Vector3[] = []
+  for (let i = 0; i <= terrain.length; i++) {
+    const a = terrain[i % terrain.length], c = terrain[(i + 1) % terrain.length], n = i === terrain.length ? 1 : Math.max(1, Math.ceil(Math.hypot(c.x - a.x, c.y - a.y) / 0.5))
+    for (let k = 0; k < n; k++) { const p = { x: a.x + ((c.x - a.x) * k) / n, y: a.y + ((c.y - a.y) * k) / n }; limite.push(new THREE.Vector3(p.x, rel.altitude(p) + 0.03, p.y)); if (i === terrain.length) break }
+  }
+  return { dedans: geo(dedans), dehors: geo(dehors), limite: new THREE.BufferGeometry().setFromPoints(limite), bas: Math.min(...z) - 0.05 }
+}
+
+function Sol({ terrain, rel }: { terrain: Vec2[]; rel: Relief }) {
+  const m = useMemo(() => maillageSol(terrain, rel), [terrain, rel])
   return (
     <>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow><planeGeometry args={[600, 600]} /><meshStandardMaterial color="#b4c2a2" roughness={1} /></mesh>
-      <mesh geometry={geo} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><meshStandardMaterial color="#9fc07c" roughness={1} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, m.bas, 0]} receiveShadow><planeGeometry args={[600, 600]} /><meshStandardMaterial color="#b4c2a2" roughness={1} /></mesh>
+      <mesh geometry={m.dehors} receiveShadow><meshStandardMaterial color="#b4c2a2" roughness={1} /></mesh>
+      <mesh geometry={m.dedans} receiveShadow><meshStandardMaterial color="#9fc07c" roughness={1} /></mesh>
       {/* @ts-expect-error : « line » désigne ici la primitive three.js, pas l'élément SVG */}
-      <line geometry={limite}><lineBasicMaterial color="#3a4a40" /></line>
+      <line geometry={m.limite}><lineBasicMaterial color="#3a4a40" /></line>
     </>
   )
 }
@@ -81,7 +113,9 @@ export default function Scene3D() {
   const taille = Math.max(b.l, b.h, 8)
 
   const visibles = useMemo(() => v.objets.filter((o) => o.genre !== 'cote' && (s.etatActuel ? o.statut !== 'projete' : o.statut !== 'a_supprimer')), [v.objets, s.etatActuel])
-  const sol = useMemo(() => (pt: Vec2) => niveauSol(pt, visibles), [visibles])
+  const rel = relief(v)
+  const sol = useMemo(() => (pt: Vec2) => niveauSol(pt, visibles, rel.altitude), [visibles, rel])
+  const zMoyen = (rel.zMin + rel.zMax) / 2
   const soleil = positionSoleil(s.mois, s.heure, zone.latitude)
   const dir = directionSoleil(s.mois, s.heure, zone.latitude, v.nord)
   const jour = Math.max(0, Math.min(1, soleil.elevation / 12))
@@ -93,9 +127,9 @@ export default function Scene3D() {
     const c = toile.current
     if (!c) return
     const url = c.toDataURL('image/jpeg', 0.9)
-    s.set({ captures: [...s.captures.slice(-5), url] })
+    s.ajouterCapture(url)
     fetch(url).then((r) => r.blob()).then((blob) => telecharger(`${p.nom} - vue 3D.jpg`, blob))
-    s.dire('Vue capturée : elle est aussi ajoutée aux documents du dossier.')
+    s.dire('Vue capturée et ajoutée aux documents du projet.')
   }
   const tenir = (c: Partial<Commandes>) => ({
     onPointerDown: () => Object.assign(commandes.current, c), onPointerUp: () => { commandes.current = { avant: 0, cote: 0 } }, onPointerLeave: () => { commandes.current = { avant: 0, cote: 0 } },
@@ -117,7 +151,7 @@ export default function Scene3D() {
             <orthographicCamera attach="shadow-camera" args={[-taille * 1.1, taille * 1.1, taille * 1.1, -taille * 1.1, 0.5, taille * 8]} />
           </directionalLight>
         )}
-        <Sol terrain={v.terrain} />
+        <Sol terrain={v.terrain} rel={rel} />
         {visibles.map((o) => {
           const sel = s.selection.includes(o.id)
           if (o.genre === 'vegetal') {
@@ -128,9 +162,9 @@ export default function Scene3D() {
           if (!m) return null
           const Rendu = RENDUS[m.rendu]
           const centre = o.forme === 'rect' || o.forme === 'point' ? sol(o) : 0
-          return <group key={o.id} onClick={choisir(o)}><Rendu o={o} m={m} sol={centre} selectionne={sel} nuit={nuit} existant={o.statut === 'existant' && m.calque === 'existant'} /></group>
+          return <group key={o.id} onClick={choisir(o)}><Rendu o={o} m={m} sol={centre} alt={sol} selectionne={sel} nuit={nuit} existant={o.statut === 'existant' && m.calque === 'existant'} /></group>
         })}
-        {visite ? <Marche depart={{ x: b.cx, y: b.maxY - 2.5 }} sol={sol} commandes={commandes} /> : <OrbitControls makeDefault target={[b.cx, 0.5, b.cy]} maxPolarAngle={Math.PI / 2 - 0.03} minDistance={2} maxDistance={taille * 6} />}
+        {visite ? <Marche depart={{ x: b.cx, y: b.maxY - 2.5 }} sol={sol} commandes={commandes} /> : <OrbitControls makeDefault target={[b.cx, zMoyen + 0.5, b.cy]} maxPolarAngle={Math.PI / 2 - 0.03} minDistance={2} maxDistance={taille * 6} />}
       </Canvas>
 
       <div className="scene-haut">

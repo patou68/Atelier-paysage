@@ -221,3 +221,24 @@ tr.cliquable:hover td { background: var(--accent-doux); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 @container (max-width: 560px) { .plan-aide, .plan-coord { display: none; } }
+
+/* Version 1.1 : démarrage, bandeaux d'état, réglages */
+.demarrage { height: 100%; display: grid; place-items: center; color: var(--texte-2); }
+.bandeau { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 14px; font-size: 13px; flex: none; }
+.bandeau.alerte { background: var(--alerte-doux); color: var(--texte); border-bottom: 1px solid var(--alerte); }
+.bandeau.alerte strong { color: var(--alerte); }
+.bandeau.info { background: var(--accent-doux); border-bottom: 1px solid var(--accent); }
+.bandeau button { margin-left: auto; }
+.jauge { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; max-width: 420px; }
+.jauge i { display: block; height: 100%; background: var(--accent); }
+.version { color: var(--texte-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* Version 1.2 : relief */
+.sommets { display: grid; grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr); gap: 4px 6px; align-items: center; }
+.sommets > span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--texte-2); }
+.sommets > label { color: var(--texte-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sous-titre { font-size: 12px; margin: 12px 0 4px; color: var(--texte-2); text-transform: uppercase; letter-spacing: 0.05em; }
+.point-cote { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 6px; align-items: center; padding: 2px 0; }
+.point-cote label { font-size: 12px; font-weight: 600; }
+.point-cote small { color: var(--texte-2); font-weight: 400; font-variant-numeric: tabular-nums; }
+.point-cote button { padding: 2px 8px; }

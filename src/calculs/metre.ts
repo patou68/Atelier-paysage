@@ -2,8 +2,9 @@ import type { Lot, Objet, Prix, Projet, Variante, Vegetal } from '../modele/type
 import { LOTS } from '../modele/types'
 import { MATERIAUX, ouvrage } from '../donnees/catalogue'
 import { nomLatin } from '../donnees/vegetaux'
-import { aire, coins, longueur } from './geometrie'
+import { aire, contour, longueur } from './geometrie'
 import { quantite } from './vegetation'
+import { cubature, relief } from './relief'
 
 export interface LigneMetre { cle: string; designation: string; unite: string; quantite: number; detail?: string }
 export interface LignePlante { vegetal: Vegetal; conditionnement: string; quantite: number; prix: number; repere: number }
@@ -20,7 +21,7 @@ export interface Metre {
 
 /** Quantité d'un ouvrage dans son unité de métré. */
 export function mesure(o: Objet): { surface: number; lineaire: number } {
-  if (o.forme === 'rect') return { surface: aire(coins(o)), lineaire: 2 * (o.largeur + o.profondeur) }
+  if (o.forme === 'rect' || o.forme === 'poly') { const c = contour(o); return { surface: aire(c), lineaire: longueur(c, true) } }
   if (o.forme === 'ligne' || o.forme === 'cote') return { surface: 0, lineaire: longueur(o.points) }
   return { surface: 0, lineaire: 0 }
 }
@@ -34,6 +35,7 @@ export function calculerMetre(v: Variante, vegetaux: Vegetal[]): Metre {
   const mat = new Map<string, number>()
   const plantes = new Map<string, LignePlante>()
   const heures = Object.fromEntries(Object.keys(LOTS).map((k) => [k, 0])) as Record<Lot, number>
+  const rel = relief(v)
   let deblai = 0, remblai = 0, sMineral = 0, sVegetal = 0, sPelouse = 0, sEau = 0, demolition = 0
   const ajoutMat = (id: string, vol: number) => mat.set(id, (mat.get(id) ?? 0) + vol)
 
@@ -63,15 +65,15 @@ export function calculerMetre(v: Variante, vegetaux: Vegetal[]): Metre {
       }
       if (m.id === 'bassin') deblai += surface * (o.hauteur || m.hauteur)
       if (m.id === 'tuyau-pe' || m.id === 'cable') deblai += lineaire * 0.2 * 0.4
-      if (m.id === 'plateforme') remblai += surface * o.altitude
-      if (m.id === 'talus') remblai += (surface * (o.altitude + (o.altitudeFin ?? 0))) / 2
+      // Modelage du terrain : volumes calculés par rapport au terrain naturel (altitudes des sommets et points cotés).
+      if (m.id === 'plateforme' || m.id === 'talus') { const c = cubature(o, rel); remblai += c.remblai; deblai += c.deblai }
     } else if (o.genre === 'vegetal') {
       const veg = vegetaux.find((x) => x.id === o.ref)
       if (!veg) continue
       const n = quantite(o, veg)
-      if (o.forme === 'rect') sVegetal += aire(coins(o))
+      if (o.forme === 'rect' || o.forme === 'poly') sVegetal += aire(contour(o))
       if (o.statut !== 'projete') continue
-      if (o.forme === 'rect') { const s = aire(coins(o)); ajoutMat('terre', s * 0.2); ajoutMat('paillage', s * 0.07) }
+      if (o.forme === 'rect' || o.forme === 'poly') { const s = aire(contour(o)); ajoutMat('terre', s * 0.2); ajoutMat('paillage', s * 0.07) }
       else if (o.forme === 'ligne') { const l = longueur(o.points); ajoutMat('terre', l * 0.6 * 0.15); ajoutMat('paillage', l * 0.8 * 0.07) }
       else if (veg.categorie === 'arbre') { ajoutMat('terre', 0.6); deblai += 0.8 }
       else if (veg.hauteur > 0.8) ajoutMat('terre', 0.05)
@@ -90,7 +92,7 @@ export function calculerMetre(v: Variante, vegetaux: Vegetal[]): Metre {
 
   const sTerrain = aire(v.terrain)
   const terrassement: LigneMetre[] = []
-  if (deblai > 0.01) terrassement.push({ cle: 'terr-deblai', designation: 'Déblai et évacuation (décaissements, fosses, tranchées)', unite: 'm³', quantite: deblai })
+  if (deblai > 0.01) terrassement.push({ cle: 'terr-deblai', designation: 'Déblai et évacuation (décaissements, fosses, tranchées, modelage)', unite: 'm³', quantite: deblai })
   if (remblai > 0.01) terrassement.push({ cle: 'terr-remblai', designation: 'Remblai d’apport compacté (plateformes, talus)', unite: 'm³', quantite: remblai })
   if (demolition > 0.01) terrassement.push({ cle: 'demolition', designation: 'Surfaces d’ouvrages à déposer', unite: 'm²', quantite: demolition })
 

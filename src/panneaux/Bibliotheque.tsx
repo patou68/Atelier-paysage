@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useMagasin, useProjet, type Placement } from '../modele/magasin'
+import { ACCEPTE_FORME_LIBRE, useMagasin, useProjet, type Placement } from '../modele/magasin'
 import { CALQUES, ZONES, type Calque, type Vegetal } from '../modele/types'
 import { FAMILLES, OUVRAGES } from '../donnees/catalogue'
 import { CATEGORIES, nomLatin } from '../donnees/vegetaux'
@@ -21,7 +21,8 @@ export function Bibliotheque() {
   const [cat, setCat] = useState('')
   const [pal, setPal] = useState('')
   const [seulAdaptes, setSeulAdaptes] = useState(false)
-  const [mode, setMode] = useState<'point' | 'rect' | 'ligne'>('point')
+  const [mode, setMode] = useState<'point' | 'rect' | 'poly' | 'ligne'>('point')
+  const [surfaces, setSurfaces] = useState<'rect' | 'poly'>('rect')
 
   const choisir = (pl: Placement) => s.set({ placement: s.placement?.ref === pl.ref && s.placement.forme === pl.forme ? null : pl, outil: 'selection', selection: [], vue: s.vue === '3d' || s.vue === 'comparer' ? 'split' : s.vue })
   const glisser = (pl: Placement) => (e: React.DragEvent) => { e.dataTransfer.setData('text/plain', JSON.stringify(pl)); e.dataTransfer.effectAllowed = 'copy' }
@@ -39,23 +40,32 @@ export function Bibliotheque() {
         {([['elements', 'Éléments'], ['vegetaux', 'Végétaux'], ['calques', 'Calques']] as const).map(([id, nom]) => <button key={id} className={onglet === id ? 'actif' : ''} onClick={() => setOnglet(id)}>{nom}</button>)}
       </nav>
       {onglet === 'elements' && (
+        <>
+        <div className="filtres">
+          <div className="segments" role="group" aria-label="Forme des surfaces">
+            <button className={surfaces === 'rect' ? 'actif' : ''} onClick={() => setSurfaces('rect')}>Rectangle</button>
+            <button className={surfaces === 'poly' ? 'actif' : ''} onClick={() => setSurfaces('poly')}>Forme libre</button>
+          </div>
+          <p className="note">{surfaces === 'poly' ? 'Gazon, allées, terrasses et dallages se tracent point par point.' : 'Les surfaces se posent en rectangle, à redimensionner ensuite.'}</p>
+        </div>
         <div className="defile">
           {FAMILLES.map((f) => (
             <div key={f} className="famille">
               <h4>{f}</h4>
               {OUVRAGES.filter((o) => o.famille === f).map((o) => {
-                const pl: Placement = { genre: 'ouvrage', ref: o.id, forme: o.forme as Placement['forme'] }
+                const pl: Placement = { genre: 'ouvrage', ref: o.id, forme: surfaces === 'poly' && o.forme === 'rect' && ACCEPTE_FORME_LIBRE('ouvrage', o.id) ? 'poly' : (o.forme as Placement['forme']) }
                 return (
                   <button key={o.id} className={`item${s.placement?.ref === o.id ? ' actif' : ''}`} draggable onDragStart={glisser(pl)} onClick={() => choisir(pl)} title="Cliquez puis posez sur le plan, ou glissez-déposez">
                     <i className={`pastille ${o.forme}`} style={{ background: o.couleur }} />
                     <span>{o.nom}</span>
-                    <small>{o.forme === 'rect' ? `${fmt(o.largeur, 1)} × ${fmt(o.profondeur, 1)} m` : o.forme === 'ligne' ? 'linéaire' : 'ponctuel'}</small>
+                    <small>{pl.forme === 'poly' ? 'forme libre' : o.forme === 'rect' ? `${fmt(o.largeur, 1)} × ${fmt(o.profondeur, 1)} m` : o.forme === 'ligne' ? 'linéaire' : 'ponctuel'}</small>
                   </button>
                 )
               })}
             </div>
           ))}
         </div>
+        </>
       )}
       {onglet === 'vegetaux' && (
         <>
@@ -73,7 +83,7 @@ export function Bibliotheque() {
             </div>
             <label className="coche"><input id="filtre-adaptes" type="checkbox" checked={seulAdaptes} onChange={(e) => setSeulAdaptes(e.target.checked)} />Adaptés à ce jardin (sol, pH, exposition, climat)</label>
             <div className="segments" role="group" aria-label="Mode de plantation">
-              {([['point', 'Isolé'], ['rect', 'Massif'], ['ligne', 'Haie']] as const).map(([m, n]) => <button key={m} className={mode === m ? 'actif' : ''} onClick={() => setMode(m)}>{n}</button>)}
+              {([['point', 'Isolé'], ['rect', 'Massif'], ['poly', 'Massif libre'], ['ligne', 'Haie']] as const).map(([m, n]) => <button key={m} className={mode === m ? 'actif' : ''} onClick={() => setMode(m)}>{n}</button>)}
             </div>
           </div>
           <div className="defile">

@@ -1,5 +1,5 @@
 import type { Objet, Vegetal } from '../modele/types'
-import { aire, coins, longueur, melange } from './geometrie'
+import { aire, contour, longueur, melange } from './geometrie'
 
 export type Age = 'plantation' | '5ans' | 'maturite'
 export const AGES: Record<Age, string> = { plantation: 'À la plantation', '5ans': 'À 5 ans', maturite: 'À maturité' }
@@ -43,6 +43,6 @@ export const espacementConseille = (v: Vegetal) => Math.max(0.3, Math.round(v.la
 export function quantite(o: Objet, v?: Vegetal): number {
   if (o.genre !== 'vegetal') return 0
   if (o.forme === 'point') return 1
-  if (o.forme === 'rect') return Math.max(1, Math.round(aire(coins(o)) * (o.densite ?? (v ? densiteConseillee(v) : 1))))
+  if (o.forme === 'rect' || o.forme === 'poly') return Math.max(1, Math.round(aire(contour(o)) * (o.densite ?? (v ? densiteConseillee(v) : 1))))
   return Math.max(2, Math.floor(longueur(o.points) / (o.espacement ?? (v ? espacementConseille(v) : 0.8))) + 1)
 }

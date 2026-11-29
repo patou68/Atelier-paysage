@@ -1,7 +1,7 @@
 import type { Client, Objet, Variante, Vegetal, Vec2 } from '../modele/types'
 import { ZONES } from '../modele/types'
 import { ouvrage } from '../donnees/catalogue'
-import { coins, dist, distPolyligne, distRect, fmt } from './geometrie'
+import { contour, dist, distPolyligne, distRect, fmt } from './geometrie'
 
 export interface Alerte { objet: string; niveau: 'alerte' | 'conseil'; titre: string; message: string }
 
@@ -10,7 +10,7 @@ const NOM_EXPO: Record<string, string> = { S: 'soleil', M: 'mi-ombre', O: 'ombre
 
 function positions(o: Objet): Vec2[] {
   if (o.forme === 'point') return [{ x: o.x, y: o.y }]
-  if (o.forme === 'rect') return coins(o)
+  if (o.forme === 'rect' || o.forme === 'poly') return contour(o)
   return o.points
 }
 
