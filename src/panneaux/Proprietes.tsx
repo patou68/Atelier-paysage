@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
-import { useMagasin, useProjet, useVariante } from '../modele/magasin'
+import { ACCEPTE_FORME_LIBRE, useMagasin, useProjet, useVariante } from '../modele/magasin'
 import { STATUTS, type Objet, type Statut } from '../modele/types'
 import { ouvrage, materiau } from '../donnees/catalogue'
 import { nomLatin } from '../donnees/vegetaux'
-import { aire, boite, coins, dist, emprise, fmt, longueur } from '../calculs/geometrie'
+import { aire, boite, coins, dist, emprise, fmt, longueur, contour } from '../calculs/geometrie'
 import { quantite } from '../calculs/vegetation'
 import { controler } from '../calculs/controles'
 import { Ligne, Nombre, Section, lireFichier, reduireImage } from './Champs'
@@ -122,18 +122,28 @@ export function Proprietes() {
                 <Ligne nom="Rotation" pour="p-r"><Nombre id="p-r" valeur={o.rotation} unite="°" pas={15} sur={(n) => maj({ rotation: n })} /></Ligne>
               </>
             )}
+            {o.forme === 'poly' && (
+              <>
+                <Ligne nom="Bords" pour="p-lisse"><label className="coche"><input id="p-lisse" type="checkbox" checked={!!o.lisse} onChange={(e) => maj({ lisse: e.target.checked })} />Arrondis</label></Ligne>
+                <p className="note">{o.points.length} points. Glissez-les pour modeler la forme ; double-cliquez sur la forme pour ajouter un point, sur un point pour le retirer. R la fait pivoter d’un quart de tour.{o.lisse ? ' Avec les bords arrondis, la courbe passe par chaque point et s’arrondit vers l’extérieur entre eux : ajoutez des points pour la tenir au plus près.' : ''}</p>
+              </>
+            )}
             {o.forme !== 'ligne' && o.forme !== 'cote' && (
               <>
-                <Ligne nom="Position x" pour="p-x"><Nombre id="p-x" valeur={o.x} unite="m" sur={(n) => maj({ x: n })} /></Ligne>
-                <Ligne nom="Position y" pour="p-y"><Nombre id="p-y" valeur={o.y} unite="m" sur={(n) => maj({ y: n })} /></Ligne>
+                {/* Pour une forme libre, la position est celle de son centre : la modifier déplace tous ses points. */}
+                <Ligne nom="Position x" pour="p-x"><Nombre id="p-x" valeur={Math.round(o.x * 100) / 100} unite="m" sur={(n) => maj(o.forme === 'poly' ? { x: n, points: o.points.map((p) => ({ ...p, x: p.x + n - o.x })) } : { x: n })} /></Ligne>
+                <Ligne nom="Position y" pour="p-y"><Nombre id="p-y" valeur={Math.round(o.y * 100) / 100} unite="m" sur={(n) => maj(o.forme === 'poly' ? { y: n, points: o.points.map((p) => ({ ...p, y: p.y + n - o.y })) } : { y: n })} /></Ligne>
               </>
             )}
             {(o.forme === 'ligne' || o.forme === 'cote') && <Ligne nom="Longueur"><output>{fmt(longueur(o.points))} m</output></Ligne>}
             {o.forme === 'ligne' && m && <Ligne nom="Épaisseur" pour="p-e"><Nombre id="p-e" valeur={o.largeur} unite="m" min={0.01} pas={0.05} sur={(n) => maj({ largeur: n })} /></Ligne>}
-            {o.forme === 'rect' && <Ligne nom="Surface"><output>{fmt(aire(coins(o)))} m²</output></Ligne>}
+            {(o.forme === 'rect' || o.forme === 'poly') && <Ligne nom="Surface"><output>{fmt(aire(contour(o)))} m²</output></Ligne>}
+            {o.forme === 'poly' && <Ligne nom="Périmètre"><output>{fmt(longueur(contour(o), true))} m</output></Ligne>}
+            {o.forme === 'rect' && o.genre !== 'cote' && ACCEPTE_FORME_LIBRE(o.genre, o.ref) && <div className="boutons"><button onClick={() => s.enFormeLibre(o.id)}>Transformer en forme libre</button></div>}
             {m && m.calque !== 'reseaux' && m.id !== 'talus' && m.id !== 'plateforme' && <Ligne nom="Hauteur" pour="p-h"><Nombre id="p-h" valeur={o.hauteur || m.hauteur} unite="m" min={0} sur={(n) => maj({ hauteur: n })} /></Ligne>}
-            {m && o.forme === 'rect' && <Ligne nom={m.id === 'talus' ? 'Niveau haut' : 'Niveau'} pour="p-a"><Nombre id="p-a" valeur={o.altitude} unite="m" min={0} max={5} sur={(n) => maj({ altitude: n })} /></Ligne>}
-            {m?.id === 'talus' && <Ligne nom="Niveau bas" pour="p-af"><Nombre id="p-af" valeur={o.altitudeFin ?? 0} unite="m" min={0} max={5} sur={(n) => maj({ altitudeFin: n })} /></Ligne>}
+            {m && (o.forme === 'rect' || o.forme === 'poly') && <Ligne nom={m.id === 'talus' ? 'Cote haute' : 'Cote'} pour="p-a"><Nombre id="p-a" valeur={o.altitude} unite="m" min={-50} max={500} sur={(n) => maj({ altitude: n })} /></Ligne>}
+            {m?.id === 'talus' && <Ligne nom="Cote basse" pour="p-af"><Nombre id="p-af" valeur={o.altitudeFin ?? 0} unite="m" min={-50} max={500} sur={(n) => maj({ altitudeFin: n })} /></Ligne>}
+            {m && m.rendu === 'dalle' && !['plateforme', 'talus'].includes(m.id) && <p className="note">Cote 0 : posé sur le terrain et suit sa pente. Autre valeur : surface plane à cette altitude.</p>}
             {o.rayon !== undefined && m && <Ligne nom={m.rendu === 'luminaire' ? 'Portée' : 'Rayon arrosé'} pour="p-ray"><Nombre id="p-ray" valeur={o.rayon} unite="m" min={0} sur={(n) => maj({ rayon: n })} /></Ligne>}
             {m && m.lot === 'arrosage' && m.id !== 'drain' && <Ligne nom="Secteur" pour="p-sec"><Nombre id="p-sec" valeur={o.secteur ?? 1} pas={1} min={1} max={12} sur={(n) => maj({ secteur: Math.round(n) })} /></Ligne>}
             {veg && (
@@ -143,7 +153,7 @@ export function Proprietes() {
                     {veg.conditionnements.map((c) => <option key={c.code} value={c.code}>{c.code} ({fmt(c.prix)} €)</option>)}
                   </select>
                 </Ligne>
-                {o.forme === 'rect' && <Ligne nom="Densité" pour="p-d"><Nombre id="p-d" valeur={o.densite ?? 1} unite="u/m²" min={0.1} pas={0.5} sur={(n) => maj({ densite: n })} /></Ligne>}
+                {(o.forme === 'rect' || o.forme === 'poly') && <Ligne nom="Densité" pour="p-d"><Nombre id="p-d" valeur={o.densite ?? 1} unite="u/m²" min={0.1} pas={0.5} sur={(n) => maj({ densite: n })} /></Ligne>}
                 {o.forme === 'ligne' && <Ligne nom="Espacement" pour="p-esp"><Nombre id="p-esp" valeur={o.espacement ?? 1} unite="m" min={0.1} sur={(n) => maj({ espacement: n })} /></Ligne>}
                 <Ligne nom="Quantité"><output>{quantite(o, veg)} plant{quantite(o, veg) > 1 ? 's' : ''}</output></Ligne>
                 <dl className="fiche">

@@ -10,7 +10,7 @@ export interface PointCote { id: string; x: number; y: number; z: number }
 
 export type Statut = 'projete' | 'existant' | 'a_supprimer'
 export type Calque = 'existant' | 'terrain' | 'constructions' | 'reseaux' | 'vegetaux' | 'cotations'
-export type Forme = 'rect' | 'ligne' | 'point' | 'cote'
+export type Forme = 'rect' | 'poly' | 'ligne' | 'point' | 'cote'
 export type Lot = 'terrassement' | 'maconnerie' | 'plantations' | 'arrosage' | 'eclairage' | 'divers'
 
 export const LOTS: Record<Lot, string> = {
@@ -45,14 +45,16 @@ export interface Objet {
   ref: string
   forme: Forme
   statut: Statut
-  /** rect et point : centre ; ligne et cote : inutilisé (voir points) */
+  /** rect et point : centre ; forme libre : centre de gravité des sommets ; ligne et cote : inutilisé (voir points) */
   x: number
   y: number
   largeur: number
   profondeur: number
   rotation: number
-  /** ligne et cote : sommets */
+  /** ligne, cote et forme libre (poly) : sommets */
   points: Vec2[]
+  /** forme libre : bords arrondis (courbe lissée passant par les sommets) */
+  lisse?: boolean
   /** hauteur de l'ouvrage (m), 0 = valeur du catalogue */
   hauteur: number
   /** cote du dessus (m), dans le même repère que les altitudes du terrain : plateforme, terrasse surélevée */

@@ -75,7 +75,12 @@ export default function App() {
         const pas = e.shiftKey ? 1 : st.pasGrille
         const dx = e.key === 'ArrowLeft' ? -pas : e.key === 'ArrowRight' ? pas : 0, dy = e.key === 'ArrowUp' ? -pas : e.key === 'ArrowDown' ? pas : 0
         st.majObjets(st.selection, (o) => ({ x: o.x + dx, y: o.y + dy, points: o.points.map((q) => ({ x: q.x + dx, y: q.y + dy })) }))
-      } else if (!ctrl && k === 'r' && st.selection.length) st.majObjets(st.selection, (o) => ({ rotation: (o.rotation + 90) % 360 }))
+      } else if (!ctrl && k === 'r' && st.selection.length) st.majObjets(st.selection, (o) => {
+        // Rectangles et points : angle ; formes libres et lignes : rotation des sommets autour de leur centre.
+        if (!o.points.length || o.forme === 'rect') return { rotation: (o.rotation + 90) % 360 }
+        const c = o.points.reduce((a, p) => ({ x: a.x + p.x / o.points.length, y: a.y + p.y / o.points.length }), { x: 0, y: 0 })
+        return { points: o.points.map((p) => ({ x: c.x - (p.y - c.y), y: c.y + (p.x - c.x) })) }
+      })
       else if (!ctrl && k === 'v') st.set({ outil: 'selection', placement: null })
       else if (!ctrl && k === 't') st.set({ outil: 'terrain', placement: null })
       else if (!ctrl && k === 'm') st.set({ outil: 'mesure', placement: null })

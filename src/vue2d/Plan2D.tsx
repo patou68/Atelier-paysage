@@ -3,7 +3,7 @@ import { Circle, Group, Image as KImage, Layer, Line, Shape, Stage, Text, Transf
 import type Konva from 'konva'
 import type { Objet, Variante, Vec2 } from '../modele/types'
 import { useMagasin, useVariante, type Outil } from '../modele/magasin'
-import { aire, arrondi, boite, cote, dansPolygone, dist, emprise, fmt, longueur, uid } from '../calculs/geometrie'
+import { aire, arrondi, boite, centreDe, cote, dansPolygone, dist, emprise, fmt, longueur, uid } from '../calculs/geometrie'
 import { ouvrage } from '../donnees/catalogue'
 import { courbesDeNiveau, equidistanceAuto, relief } from '../calculs/relief'
 import { calqueDe, ObjetPlan, ORDRE } from './ObjetPlan'
@@ -43,7 +43,8 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
   const geste = useRef<{ x: number; y: number; cx: number; cy: number; bouge: boolean; fond: boolean; pinch?: number } | null>(null)
   const fond = useImage(v.fond?.dataUrl)
   const u = 1 / cam.zoom
-  const tracerLigne = !lectureSeule && s.placement?.forme === 'ligne'
+  const tracerLigne = !lectureSeule && (s.placement?.forme === 'ligne' || s.placement?.forme === 'poly')
+  const tracerForme = !lectureSeule && s.placement?.forme === 'poly'
   const modeSelection = !lectureSeule && s.outil === 'selection' && !s.placement
   const aimant = useCallback((n: number) => (s.aimant ? arrondi(n, s.pasGrille) : n), [s.aimant, s.pasGrille])
 
@@ -91,6 +92,10 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
 
   const terminerLigne = useCallback((pts: Vec2[]) => {
     const pl = useMagasin.getState().placement
+    // Le double-clic final pose un point en double : on retire les sommets confondus.
+    pts = pts.filter((p, i) => i === 0 || dist(p, pts[i - 1]) > 0.05)
+    if (pl?.forme === 'poly' && pts.length > 3 && dist(pts[0], pts[pts.length - 1]) < 0.05) pts = pts.slice(0, -1)
+    if (pl?.forme === 'poly' && pts.length < 3) { useMagasin.getState().dire('Une forme libre demande au moins trois points.'); return }
     if (pl && pts.length >= 2) useMagasin.getState().poser(pl, pts[0], pts)
     setBrouillon([])
     useMagasin.getState().set({ placement: null })
@@ -100,7 +105,8 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
     if (lectureSeule) return
     const touche = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { setBrouillon([]); setCalib('') }
-      if (e.key === 'Enter' && useMagasin.getState().placement?.forme === 'ligne') setBrouillon((b) => { terminerLigne(b); return [] })
+      const f = useMagasin.getState().placement?.forme
+      if (e.key === 'Enter' && (f === 'ligne' || f === 'poly')) setBrouillon((b) => { terminerLigne(b); return useMagasin.getState().placement ? b : [] })
     }
     window.addEventListener('keydown', touche)
     return () => window.removeEventListener('keydown', touche)
@@ -110,7 +116,7 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
   const clic = (double: boolean) => {
     const p = mondeAimante()
     if (s.placement) {
-      if (s.placement.forme === 'ligne') {
+      if (s.placement.forme === 'ligne' || s.placement.forme === 'poly') {
         if (double) return terminerLigne(brouillon)
         return setBrouillon([...brouillon, p])
       }
@@ -177,7 +183,11 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
     clic(double)
   }
 
-  const objets = useMemo(() => [...v.objets].filter((o) => !s.calquesMasques.includes(calqueDe(o))).sort((a, b) => ORDRE.indexOf(calqueDe(a)) - ORDRE.indexOf(calqueDe(b)) || (a.forme === 'rect' ? 0 : 1) - (b.forme === 'rect' ? 0 : 1)), [v.objets, s.calquesMasques])
+  // Ordre d'affichage par calque, surfaces d'abord ; l'objet sélectionné passe au premier plan pour que ses poignées restent accessibles.
+  const objets = useMemo(() => [...v.objets].filter((o) => !s.calquesMasques.includes(calqueDe(o))).sort((a, b) => {
+    const sa = modeSelection && s.selection.includes(a.id) ? 1 : 0, sb = modeSelection && s.selection.includes(b.id) ? 1 : 0
+    return sa - sb || ORDRE.indexOf(calqueDe(a)) - ORDRE.indexOf(calqueDe(b)) || (a.forme === 'rect' || a.forme === 'poly' ? 0 : 1) - (b.forme === 'rect' || b.forme === 'poly' ? 0 : 1)
+  }), [v.objets, s.calquesMasques, s.selection, modeSelection])
 
   const surSelection = (id: string, ajout: boolean) => {
     const sel = useMagasin.getState().selection
@@ -226,7 +236,7 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
   const denivele = s.outil === 'mesure' && brouillon.length && !rel.plat ? rel.altitude(curseur && brouillon.length ? curseur : brouillon[brouillon.length - 1]) - rel.altitude(brouillon[0]) : null
   const cotesVisibles = !s.calquesMasques.includes('cotations')
   const centreTerrain = boite(v.terrain)
-  const aide = s.placement ? (tracerLigne ? 'Cliquez pour poser les sommets, double-cliquez ou appuyez sur Entrée pour terminer.' : 'Cliquez sur le plan pour poser l’élément. Échap pour annuler.') : s.outil === 'calibrer' ? 'Cliquez deux points de l’image dont vous connaissez la distance réelle.' : OUTILS.find((o) => o.id === s.outil)?.aide
+  const aide = s.placement ? (tracerForme ? 'Cliquez le contour point par point, double-cliquez ou appuyez sur Entrée pour fermer la forme. Les bords arrondis se règlent ensuite dans le panneau.' : tracerLigne ? 'Cliquez pour poser les sommets, double-cliquez ou appuyez sur Entrée pour terminer.' : 'Cliquez sur le plan pour poser l’élément. Échap pour annuler.') : s.outil === 'calibrer' ? 'Cliquez deux points de l’image dont vous connaissez la distance réelle.' : OUTILS.find((o) => o.id === s.outil)?.aide
 
   return (
     <div className="plan" ref={boiteRef} onDragOver={(e) => e.preventDefault()} onDrop={deposer} style={{ cursor: s.placement || s.outil !== 'selection' ? 'crosshair' : 'default' }}>
@@ -270,7 +280,7 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
             {objets.map((o) => (
               <ObjetPlan key={o.id} o={o} u={u} veg={o.genre === 'vegetal' ? s.vegetaux.find((x) => x.id === o.ref) : undefined} selectionne={!lectureSeule && s.selection.includes(o.id)}
                 actif={modeSelection && !s.calquesVerrouilles.includes(calqueDe(o))} aimant={aimant} surSelection={surSelection} surDebut={s.jalon} surDeplace={surDeplace}
-                surPoints={(id, points) => s.majObjets([id], { points }, false)} surTransforme={(id, patch) => s.majObjets([id], patch)} />
+                surPoints={(id, points) => s.majObjets([id], (x) => (x.forme === 'poly' ? { points, ...centreDe(points) } : { points }), false)} surTransforme={(id, patch) => s.majObjets([id], patch)} />
             ))}
             {cotesVisibles && !s.calquesMasques.includes('terrain') && v.terrain.map((a, i) => {
               // Cotation automatique des côtés du terrain, à l'extérieur du polygone.
@@ -321,7 +331,7 @@ export function Plan2D({ variante, lectureSeule = false }: { variante?: Variante
             {brouillon.length > 0 && (
               <Group listening={false}>
                 <Line points={[...brouillon, ...(curseur && s.outil !== 'calibrer' ? [curseur] : [])].flatMap((p) => [p.x, p.y])} stroke="#d35400" strokeWidth={2 * u} dash={[6 * u, 4 * u]}
-                  closed={s.outil === 'mesure' && brouillon.length >= 3} fill={s.outil === 'mesure' && brouillon.length >= 3 ? 'rgba(211,84,0,0.1)' : undefined} />
+                  closed={(s.outil === 'mesure' || tracerForme) && brouillon.length >= 2} fill={(s.outil === 'mesure' || tracerForme) && brouillon.length >= 2 ? 'rgba(211,84,0,0.1)' : undefined} />
                 {brouillon.map((p, i) => <Circle key={i} x={p.x} y={p.y} radius={4 * u} fill="#d35400" />)}
               </Group>
             )}

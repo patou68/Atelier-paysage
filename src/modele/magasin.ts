@@ -6,13 +6,17 @@ import type { Calque, Entreprise, Objet, Palette, Prix, Projet, Variante, Vec2, 
 import { ouvrage, prixInitiaux } from '../donnees/catalogue'
 import { vegetauxInitiaux } from '../donnees/vegetaux'
 import { projetExemple } from '../donnees/exemple'
-import { uid } from '../calculs/geometrie'
+import { centreDe, coins, uid } from '../calculs/geometrie'
 import { densiteConseillee, espacementConseille, type Age } from '../calculs/vegetation'
 
 export type Outil = 'selection' | 'terrain' | 'mesure' | 'cote' | 'calibrer'
 export type Onglet = 'plan' | 'vegetaux' | 'chiffrage' | 'calendrier' | 'documents' | 'projets' | 'reglages'
 export type Vue = '2d' | '3d' | 'split' | 'comparer'
-export interface Placement { genre: 'ouvrage' | 'vegetal'; ref: string; forme: 'rect' | 'ligne' | 'point' }
+export interface Placement { genre: 'ouvrage' | 'vegetal'; ref: string; forme: 'rect' | 'poly' | 'ligne' | 'point' }
+
+/** Surfaces que l'on peut tracer en forme libre : revêtements de sol et massifs plantés. */
+export const ACCEPTE_FORME_LIBRE = (genre: 'ouvrage' | 'vegetal', ref: string) =>
+  genre === 'vegetal' || (ouvrage(ref)?.rendu === 'dalle' && !['plateforme', 'talus'].includes(ref))
 
 interface Etat {
   projets: Projet[]
@@ -48,6 +52,7 @@ interface Etat {
   poser: (pl: Placement, pos: Vec2, points?: Vec2[]) => string
   majObjets: (ids: string[], patch: Partial<Objet> | ((o: Objet) => Partial<Objet>), historique?: boolean) => void
   supprimer: (ids: string[]) => void
+  enFormeLibre: (id: string) => void
   dupliquer: (ids: string[]) => void
   annuler: () => void
   retablir: () => void
@@ -101,17 +106,25 @@ export const useMagasin = create<Etat>()(
           if (m.id === 'plateforme') o.altitude = 0.5
           if (m.id === 'talus') { o.altitude = 0.5; o.altitudeFin = 0 }
           if (m.forme === 'ligne' && !points) o.points = [{ x: pos.x - 2, y: pos.y }, { x: pos.x + 2, y: pos.y }]
+          if (pl.forme === 'poly') o.lisse = m.id === 'pelouse'
         } else {
           const v = s.vegetaux.find((x) => x.id === pl.ref)
           if (!v) return ''
           o.conditionnement = v.conditionnements[0]?.code
-          if (pl.forme === 'rect') Object.assign(o, { largeur: 3, profondeur: 2, densite: densiteConseillee(v) })
+          if (pl.forme === 'rect' || pl.forme === 'poly') Object.assign(o, { largeur: 3, profondeur: 2, densite: densiteConseillee(v) })
+          if (pl.forme === 'poly') o.lisse = true
           if (pl.forme === 'ligne') { o.espacement = espacementConseille(v); if (!points) o.points = [{ x: pos.x - 2, y: pos.y }, { x: pos.x + 2, y: pos.y }] }
+        }
+        if (pl.forme === 'poly') {
+          // Glisser-déposer sans tracé : forme de départ à six sommets, à retoucher ensuite.
+          if (!points || points.length < 3) o.points = Array.from({ length: 6 }, (_, i) => ({ x: pos.x + Math.cos((i / 6) * 2 * Math.PI) * 2, y: pos.y + Math.sin((i / 6) * 2 * Math.PI) * 1.4 }))
+          Object.assign(o, centreDe(o.points))
         }
         s.majVariante((v) => ({ ...v, objets: [...v.objets, o] }))
         set({ selection: [id] })
         return id
       },
+      enFormeLibre: (id) => get().majObjets([id], (o) => (o.forme === 'rect' ? { forme: 'poly', points: coins(o), lisse: false, rotation: 0 } : {})),
       majObjets: (ids, patch, historique = true) => get().majVariante((v) => ({ ...v, objets: v.objets.map((o) => (ids.includes(o.id) ? { ...o, ...(typeof patch === 'function' ? patch(o) : patch) } : o)) }), historique),
       supprimer: (ids) => { if (!ids.length) return; get().majVariante((v) => ({ ...v, objets: v.objets.filter((o) => !ids.includes(o.id)) })); set({ selection: [] }) },
       dupliquer: (ids) => {

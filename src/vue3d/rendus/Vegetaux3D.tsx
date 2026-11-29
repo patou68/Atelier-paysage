@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { Objet, Vec2, Vegetal } from '../../modele/types'
-import { dist, rad } from '../../calculs/geometrie'
-import { nappe, troncons, versPlan } from './Ouvrages3D'
+import { boite, contour, dansPolygone, dist, rad } from '../../calculs/geometrie'
+import { nappe, nappePolygone, troncons, versPlan } from './Ouvrages3D'
 import { aspect, facteurAge, quantite, type Age } from '../../calculs/vegetation'
 
 interface Forme { veg: Vegetal; k: number; mois: number; selectionne?: boolean; simple?: boolean }
@@ -49,12 +49,37 @@ export function Vegetal3D({ o, veg, age, mois, selectionne, sol }: PropsVeg) {
     })
   }, [o, veg])
 
+  // Massif en forme libre : plants répartis dans le contour, à l'altitude du sol en chaque point (coordonnées du plan).
+  const semisLibre = useMemo(() => {
+    if (o.forme !== 'poly') return []
+    const c = contour(o), b = boite(c), n = Math.min(quantite(o, veg), 400), res: Vec2[] = []
+    const pas = Math.sqrt((b.l * b.h) / Math.max(1, n * 1.15))
+    for (let y = b.minY + pas / 2, r = 0; y < b.maxY; y += pas, r++) for (let x = b.minX + pas / 2 + (r % 2) * pas * 0.25; x < b.maxX; x += pas) {
+      const i = res.length, p = { x: x + (hasard(i) - 0.5) * pas * 0.5, y: y + (hasard(i + 99) - 0.5) * pas * 0.5 }
+      if (res.length < n && dansPolygone(p, c)) res.push(p)
+    }
+    return res
+  }, [o, veg])
+  const libre = useMemo(() => {
+    if (o.forme !== 'poly') return null
+    const c = contour(o), H = veg.hauteur * k * a.reduit
+    return { terre: nappePolygone(c, (p) => sol(p) + 0.03), couvert: quantite(o, veg) > 180 ? nappePolygone(c, (p) => sol(p) + H) : null }
+  }, [o, veg, k, a.reduit, sol])
   const couvert = useMemo(() => {
     if (o.forme !== 'rect' || quantite(o, veg) <= 180) return null
     const H = veg.hauteur * k * a.reduit, y0 = sol(o)
     return nappe(o.largeur * 0.96, o.profondeur * 0.96, (lx, lz) => sol(versPlan(o, lx, lz)) - y0 + H)
   }, [o, veg, k, a.reduit, sol])
   const terre = useMemo(() => (o.forme === 'rect' ? nappe(o.largeur, o.profondeur, (lx, lz) => sol(versPlan(o, lx, lz)) - sol(o) + 0.03) : null), [o, sol])
+
+  if (o.forme === 'poly' && libre) return (
+    <group>
+      <mesh geometry={libre.terre} receiveShadow><meshStandardMaterial color="#7a5c40" roughness={1} emissive={selectionne ? '#1f7a5a' : '#000'} emissiveIntensity={selectionne ? 0.4 : 0} /></mesh>
+      {libre.couvert
+        ? <mesh geometry={libre.couvert} castShadow><meshStandardMaterial color={a.couleur} roughness={1} /></mesh>
+        : semisLibre.map((p, i) => <group key={i} position={[p.x, sol(p) + 0.03, p.y]} scale={0.85 + hasard(i + 7) * 0.3}><VolumeVegetal veg={veg} k={k} mois={mois} simple /></group>)}
+    </group>
+  )
 
   if (o.forme === 'point') return <group position={[o.x, sol(o), o.y]}><VolumeVegetal veg={veg} k={k} mois={mois} selectionne={selectionne} /></group>
 

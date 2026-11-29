@@ -17,6 +17,11 @@ function point(ref: string, x: number, y: number, extra: Partial<Objet> = {}): O
   const m = ouvrage(ref)!
   return { ...base(), ref, forme: 'point', x, y, largeur: m.largeur, profondeur: m.profondeur, rayon: m.rayon, ...extra }
 }
+/** Surface ou massif en forme libre, bords arrondis. */
+function libre(genre: 'ouvrage' | 'vegetal', ref: string, pts: [number, number][], extra: Partial<Objet> = {}): Objet {
+  const points = pts.map(([x, y]) => ({ x, y }))
+  return { ...base(), genre, ref, forme: 'poly', points, lisse: true, x: points.reduce((a, p) => a + p.x, 0) / points.length, y: points.reduce((a, p) => a + p.y, 0) / points.length, ...extra }
+}
 const plante = (ref: string, x: number, y: number, extra: Partial<Objet> = {}): Objet => ({ ...base(), genre: 'vegetal', ref, forme: 'point', x, y, ...extra })
 const massif = (ref: string, x: number, y: number, l: number, p: number, densite: number, extra: Partial<Objet> = {}): Objet => ({ ...base(), genre: 'vegetal', ref, forme: 'rect', x, y, largeur: l, profondeur: p, densite, ...extra })
 const haie = (ref: string, pts: [number, number][], espacement: number): Objet => ({ ...base(), genre: 'vegetal', ref, forme: 'ligne', points: pts.map(([x, y]) => ({ x, y })), espacement })
@@ -81,9 +86,11 @@ export function projetExemple(): Projet {
       { id: 'll1', lot: 'divers', designation: 'Location mini-pelle 2,5 t', unite: 'jour', quantite: 1, prixUnitaire: 220 },
     ],
     objets: [
-      ...commun(),
+      // Option B : gazon aux bords arrondis à la place du rectangle, massif de rudbeckias en forme libre
+      ...commun().filter((o) => o.ref !== 'pelouse'),
+      libre('ouvrage', 'pelouse', [[4.6, 13.7], [9, 13.1], [14.5, 13.5], [17.6, 14.6], [17.2, 17.5], [12, 18.2], [6.6, 18.1], [4.3, 16.3]]),
       rect('terrasse-bois', 12, 10, 8, 4, { altitude: 0.65 }),
-      massif('rudbeckia-fulgida-goldsturm', 20, 14.2, 3, 2, 6),
+      libre('vegetal', 'rudbeckia-fulgida-goldsturm', [[18.6, 13.2], [21.3, 12.9], [21.8, 14.6], [20.5, 15.4], [18.9, 15.0]], { densite: 6 }),
       massif('pennisetum-alopecuroides-hameln', 19.6, 15.9, 2.6, 0.9, 3),
       plante('cercis-siliquastrum', 17.8, 16.2, { conditionnement: 'C10L' }),
     ],

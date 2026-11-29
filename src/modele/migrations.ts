@@ -3,10 +3,11 @@ import type { Client, Entreprise, Objet, Palette, PointCote, Prix, Projet, Somme
 /**
  * Version du format des données enregistrées.
  * 0 : version 1.0 (localStorage, sans numéro) ; 2 : version 1.1 (IndexedDB, captures rangées dans chaque projet) ;
- * 3 : version 1.2 (altitudes des sommets du terrain, points cotés, équidistance des courbes).
+ * 3 : version 1.2 (altitudes des sommets du terrain, points cotés, équidistance des courbes) ;
+ * 4 : version 1.3 (surfaces et massifs en forme libre, bords arrondis). Les versions antérieures refusent ces fichiers.
  * Toute évolution du modèle incrémente ce numéro et ajoute une étape dans `migrerEtat` et `migrerProjet`.
  */
-export const VERSION_DONNEES = 3
+export const VERSION_DONNEES = 4
 
 const FORMAT_PROJET = 'atelier-paysage/projet'
 const FORMAT_SAUVEGARDE = 'atelier-paysage/sauvegarde'
@@ -42,7 +43,7 @@ function migrerObjet(o: unknown): Objet | null {
     id: texte(o.id) || id(),
     genre: o.genre === 'vegetal' || o.genre === 'cote' ? o.genre : 'ouvrage',
     ref: texte(o.ref),
-    forme: o.forme === 'ligne' || o.forme === 'point' || o.forme === 'cote' ? o.forme : 'rect',
+    forme: o.forme === 'ligne' || o.forme === 'point' || o.forme === 'cote' || (o.forme === 'poly' && pts.length >= 3) ? o.forme : 'rect',
     statut: o.statut === 'existant' || o.statut === 'a_supprimer' ? o.statut : 'projete',
     x: nombre(o.x, 0), y: nombre(o.y, 0), largeur: nombre(o.largeur, 1), profondeur: nombre(o.profondeur, 1), rotation: nombre(o.rotation, 0),
     points: pts, hauteur: nombre(o.hauteur, 0), altitude: nombre(o.altitude, 0),

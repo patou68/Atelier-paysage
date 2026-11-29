@@ -1,5 +1,25 @@
 # Historique des versions
 
+## 1.3.0
+
+Formes libres.
+
+### Nouveautés
+- Gazon, allées, terrasses, dallages et massifs plantés peuvent prendre une forme quelconque : choix « Rectangle / Forme libre » en tête de la bibliothèque d'éléments, mode « Massif libre » pour les végétaux.
+- Tracé point par point, fermeture par double-clic ou Entrée.
+- Bords arrondis (option par objet, activée par défaut pour le gazon et les massifs) : la courbe passe par chaque point.
+- Édition : glisser un point, double-clic sur la forme pour ajouter un point, double-clic sur un point pour le retirer, R pour pivoter d'un quart de tour, déplacement d'un bloc à la souris ou par la position.
+- « Transformer en forme libre » convertit un rectangle existant en conservant exactement sa forme.
+- Surfaces, périmètres, quantités de plants, métré, devis, contrôles de distance, 3D (y compris sur terrain en pente) et plans PDF tiennent compte du contour réel.
+- L'objet sélectionné passe au premier plan sur le plan, pour que ses poignées restent accessibles même sous un bâtiment.
+- La touche R fait aussi pivoter les lignes (haies, murs, réseaux) autour de leur centre.
+- Variante B du projet d'exemple : gazon aux bords arrondis et massif de rudbeckias en forme libre.
+
+### À savoir
+- Avec les bords arrondis, la courbe s'arrondit vers l'extérieur entre deux points : un carré arrondi gagne environ un tiers de surface. Ajouter des points tient la courbe au plus près du tracé voulu.
+- Bassin, plateforme et talus restent rectangulaires.
+- Format des données : version 4. Les fichiers créés par la 1.3 ne s'ouvrent pas dans les versions antérieures, qui l'indiquent au lieu de déformer les formes libres.
+
 ## 1.2.0
 
 Relief du terrain.

@@ -4,7 +4,7 @@ import type { Entreprise, Objet, Prix, Projet, Variante, Vec2, Vegetal } from '.
 import { LOTS, MOIS, ZONES } from '../modele/types'
 import { ouvrage } from '../donnees/catalogue'
 import { nomLatin } from '../donnees/vegetaux'
-import { boite, coins, cote, emprise, longueur, rad } from '../calculs/geometrie'
+import { boite, centreDe, coins, contour, cote, emprise, longueur, rad } from '../calculs/geometrie'
 import { courbesDeNiveau, equidistanceAuto, relief } from '../calculs/relief'
 import { calculerDevis, calculerMetre } from '../calculs/metre'
 import { calendrier } from '../calculs/calendrier'
@@ -86,7 +86,7 @@ function dessinerPlan(doc: jsPDF, c: Contexte, titre: string, echelleVoulue: num
     doc.setFont('helvetica', 'normal').setFontSize(5).setTextColor(122, 82, 48).text(nb(c.z, 2), lx, ly - 0.4, { align: 'center' })
   }
 
-  const objets = [...v.objets].sort((a, z) => ORDRE.indexOf(calqueDe(a)) - ORDRE.indexOf(calqueDe(z)) || (a.forme === 'rect' ? 0 : 1) - (z.forme === 'rect' ? 0 : 1))
+  const objets = [...v.objets].sort((a, z) => ORDRE.indexOf(calqueDe(a)) - ORDRE.indexOf(calqueDe(z)) || (a.forme === 'rect' || a.forme === 'poly' ? 0 : 1) - (z.forme === 'rect' || z.forme === 'poly' ? 0 : 1))
   const legende = new Map<string, { nom: string; couleur: string; forme: Objet['forme'] }>()
   for (const o of objets) {
     const m = o.genre === 'ouvrage' ? ouvrage(o.ref) : undefined
@@ -107,6 +107,15 @@ function dessinerPlan(doc: jsPDF, c: Contexte, titre: string, echelleVoulue: num
       const centre = T(o)
       const nom = veg ? (plantation ? `${repere(veg.id)}  ×${quantite(o, veg)}` : `${veg.nomCommun} ×${quantite(o, veg)}`) : m?.nom ?? ''
       if (o.largeur * k > 14 && !(attenue && m?.calque !== 'existant')) doc.setFontSize(plantation && veg ? 7 : 5.5).setFont('helvetica', plantation && veg ? 'bold' : 'normal').setTextColor(30).text(t(nom), centre[0], centre[1] + 0.8, { align: 'center', maxWidth: Math.max(10, o.largeur * k - 2), angle: Math.abs(o.rotation % 180) === 90 ? 90 : 0 })
+    } else if (o.forme === 'poly') {
+      const c = contour(o)
+      doc.setFillColor(...(attenue ? [225, 225, 222] as [number, number, number] : existant && !veg ? [217, 214, 207] as [number, number, number] : rvb(couleur)))
+      opacite(veg ? 0.4 : supprime ? 0.5 : 0.9)
+      poly(c, 'FD')
+      opacite(1)
+      const centre = T(centreDe(o.points)), bo = boite(c)
+      const nom = veg ? (plantation ? `${repere(veg.id)}  ×${quantite(o, veg)}` : `${veg.nomCommun} ×${quantite(o, veg)}`) : m?.nom ?? ''
+      if (bo.l * k > 14 && !(attenue && m?.calque !== 'existant')) doc.setFontSize(plantation && veg ? 7 : 5.5).setFont('helvetica', plantation && veg ? 'bold' : 'normal').setTextColor(30).text(t(nom), centre[0], centre[1] + 0.8, { align: 'center', maxWidth: Math.max(10, bo.l * k - 2) })
     } else if (o.forme === 'ligne' || o.forme === 'cote') {
       if (o.points.length < 2) continue
       if (o.forme === 'cote') {

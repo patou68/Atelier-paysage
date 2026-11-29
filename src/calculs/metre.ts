@@ -2,7 +2,7 @@ import type { Lot, Objet, Prix, Projet, Variante, Vegetal } from '../modele/type
 import { LOTS } from '../modele/types'
 import { MATERIAUX, ouvrage } from '../donnees/catalogue'
 import { nomLatin } from '../donnees/vegetaux'
-import { aire, coins, longueur } from './geometrie'
+import { aire, contour, longueur } from './geometrie'
 import { quantite } from './vegetation'
 import { cubature, relief } from './relief'
 
@@ -21,7 +21,7 @@ export interface Metre {
 
 /** Quantité d'un ouvrage dans son unité de métré. */
 export function mesure(o: Objet): { surface: number; lineaire: number } {
-  if (o.forme === 'rect') return { surface: aire(coins(o)), lineaire: 2 * (o.largeur + o.profondeur) }
+  if (o.forme === 'rect' || o.forme === 'poly') { const c = contour(o); return { surface: aire(c), lineaire: longueur(c, true) } }
   if (o.forme === 'ligne' || o.forme === 'cote') return { surface: 0, lineaire: longueur(o.points) }
   return { surface: 0, lineaire: 0 }
 }
@@ -71,9 +71,9 @@ export function calculerMetre(v: Variante, vegetaux: Vegetal[]): Metre {
       const veg = vegetaux.find((x) => x.id === o.ref)
       if (!veg) continue
       const n = quantite(o, veg)
-      if (o.forme === 'rect') sVegetal += aire(coins(o))
+      if (o.forme === 'rect' || o.forme === 'poly') sVegetal += aire(contour(o))
       if (o.statut !== 'projete') continue
-      if (o.forme === 'rect') { const s = aire(coins(o)); ajoutMat('terre', s * 0.2); ajoutMat('paillage', s * 0.07) }
+      if (o.forme === 'rect' || o.forme === 'poly') { const s = aire(contour(o)); ajoutMat('terre', s * 0.2); ajoutMat('paillage', s * 0.07) }
       else if (o.forme === 'ligne') { const l = longueur(o.points); ajoutMat('terre', l * 0.6 * 0.15); ajoutMat('paillage', l * 0.8 * 0.07) }
       else if (veg.categorie === 'arbre') { ajoutMat('terre', 0.6); deblai += 0.8 }
       else if (veg.hauteur > 0.8) ajoutMat('terre', 0.05)

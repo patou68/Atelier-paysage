@@ -1,7 +1,8 @@
 import { useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { ModeleOuvrage, Objet, Vec2 } from '../../modele/types'
-import { coins, dist, rad } from '../../calculs/geometrie'
+import Delaunator from 'delaunator'
+import { boite, coins, contour, dansPolygone, dist, distPolyligne, rad } from '../../calculs/geometrie'
 
 /** Propriétés communes à tous les rendus d'ouvrage. Pour passer à des modèles réalistes, remplacer le composant correspondant dans RENDUS. */
 export interface PropsRendu {
@@ -23,6 +24,39 @@ export function nappe(l: number, p: number, f: (lx: number, lz: number) => numbe
   const pos = g.attributes.position
   for (let i = 0; i < pos.count; i++) pos.setY(i, f(pos.getX(i), pos.getZ(i)))
   g.computeVertexNormals()
+  return g
+}
+
+/**
+ * Surface d'un contour quelconque qui épouse le relief, en coordonnées du plan : points du contour et grille intérieure,
+ * triangulés, seuls les triangles intérieurs étant gardés. `f` donne la hauteur en chaque point.
+ */
+export function nappePolygone(c: Vec2[], f: (p: Vec2) => number, pas = 0.5) {
+  const b = boite(c)
+  const pts: Vec2[] = [...c]
+  for (let x = b.minX + pas / 2; x < b.maxX; x += pas) for (let y = b.minY + pas / 2; y < b.maxY; y += pas) {
+    const p = { x, y }
+    if (dansPolygone(p, c) && distPolyligne(p, c, true) > pas * 0.3) pts.push(p)
+  }
+  const d = Delaunator.from(pts, (p) => p.x, (p) => p.y)
+  const tab: number[] = []
+  for (let t = 0; t < d.triangles.length; t += 3) {
+    const [i0, i1, i2] = [d.triangles[t], d.triangles[t + 1], d.triangles[t + 2]]
+    if (!dansPolygone({ x: (pts[i0].x + pts[i1].x + pts[i2].x) / 3, y: (pts[i0].y + pts[i1].y + pts[i2].y) / 3 }, c)) continue
+    for (const i of [i0, i2, i1]) tab.push(pts[i].x, f(pts[i]), pts[i].y)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(tab, 3))
+  g.computeVertexNormals()
+  return g
+}
+
+/** Volume vertical d'un contour quelconque, de la cote `bas` à la cote `haut`. */
+export function prismePolygone(c: Vec2[], bas: number, haut: number) {
+  const forme = new THREE.Shape(c.map((p) => new THREE.Vector2(p.x, -p.y)))
+  const g = new THREE.ExtrudeGeometry(forme, { depth: Math.max(0.01, haut - bas), bevelEnabled: false })
+  g.rotateX(-Math.PI / 2)
+  g.translate(0, bas, 0)
   return g
 }
 
@@ -58,7 +92,15 @@ function Dalle({ o, m, sol, selectionne, existant, alt }: PropsRendu) {
   const h = Math.max(o.hauteur || m.hauteur, 0.02)
   const plein = o.altitude > 0 || m.id === 'plateforme'
   // Revêtement posé sur le terrain : nappe qui épouse la pente (calculée avant tout retour, règle des hooks).
-  const geo = useMemo(() => (plein ? null : nappe(o.largeur, o.profondeur, (lx, lz) => alt(versPlan(o, lx, lz)) + h)), [o, alt, h, plein])
+  const geo = useMemo(() => {
+    if (o.forme === 'poly') {
+      const c = contour(o)
+      if (plein) return prismePolygone(c, Math.min(...c.map((q) => alt(q))) - 0.05, o.altitude + h)
+      return nappePolygone(c, (p) => alt(p) + h)
+    }
+    return plein ? null : nappe(o.largeur, o.profondeur, (lx, lz) => alt(versPlan(o, lx, lz)) + h)
+  }, [o, alt, h, plein])
+  if (o.forme === 'poly' && geo) return <mesh geometry={geo} receiveShadow castShadow={plein || h > 0.04}><Mat couleur={m.couleur} selectionne={selectionne} existant={existant} /></mesh>
   if (plein || !geo) {
     // Ouvrage à niveau constant : bloc qui descend jusqu'au point le plus bas du terrain sous son emprise.
     const haut = sol + (m.id === 'plateforme' ? 0 : h)
